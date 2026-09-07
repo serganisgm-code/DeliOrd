@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.db
+deliord.db
+DeliOrd_*.json
+DeliOrd_UT_*.csv
+.env
+.DS_Store
+Thumbs.db
