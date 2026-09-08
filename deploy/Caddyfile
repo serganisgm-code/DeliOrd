@@ -1,4 +1,4 @@
-deliord.tw1.ru {
+deliord.ru {
 	encode zstd gzip
 
 	handle /api/* {
@@ -10,4 +10,12 @@ deliord.tw1.ru {
 		try_files {path} /index.html
 		file_server
 	}
+}
+
+www.deliord.ru {
+	redir https://deliord.ru{uri} permanent
+}
+
+deliord.tw1.ru {
+	redir https://deliord.ru{uri} permanent
 }

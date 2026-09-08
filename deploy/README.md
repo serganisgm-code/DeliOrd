@@ -1,6 +1,6 @@
 # Развёртывание
 
-Боевой стенд: **https://deliord.tw1.ru** (Ubuntu 26.04, Node 22, Caddy 2.11).
+Боевой стенд: **https://deliord.ru** (Ubuntu 26.04, Node 22, Caddy 2.11).
 
 ## Что где лежит
 
