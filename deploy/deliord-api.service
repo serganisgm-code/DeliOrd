@@ -1,0 +1,23 @@
+[Unit]
+Description=DeliOrd API (Express + SQLite)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=deliord
+Group=deliord
+WorkingDirectory=/opt/deliord/server
+EnvironmentFile=/opt/deliord/server/.env
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=3
+MemoryMax=512M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/deliord/data
+
+[Install]
+WantedBy=multi-user.target

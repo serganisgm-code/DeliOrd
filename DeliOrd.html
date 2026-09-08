@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeliOrd — заявки и отгрузки</title>
+<style>
+  :root {
+    --accent: #7f1d2e;
+    --accent-soft: #fdf2f4;
+    --line: #dcd8d4;
+    --bg: #f5f4f2;
+    --ink: #1c1917;
+    --muted: #78716c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.45 "Segoe UI", Tahoma, sans-serif;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 0 16px; }
+  header.top { background: #fff; border-bottom: 2px solid var(--accent); position: sticky; top: 0; z-index: 20; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 10px 0; flex-wrap: wrap; }
+  .logo { width: 34px; height: 34px; border-radius: 5px; background: var(--accent); color: #fff;
+          display: grid; place-items: center; font-weight: 700; }
+  .brand h1 { font-size: 19px; margin: 0; letter-spacing: -.2px; }
+  .brand .sub { font-size: 12px; color: var(--muted); }
+  .who { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  nav.tabs { display: flex; gap: 2px; overflow-x: auto; }
+  nav.tabs button { background: none; border: none; border-bottom: 2px solid transparent; padding: 9px 12px;
+                    color: var(--muted); cursor: pointer; white-space: nowrap; }
+  nav.tabs button.on { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  main { padding: 18px 0 60px; }
+  h2.page { font-size: 19px; margin: 0 0 4px; }
+  p.hint { color: var(--muted); font-size: 13px; margin: 0 0 14px; max-width: 70ch; }
+
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 5px; padding: 7px 12px;
+         cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover { background: #f0efed; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #6a1826; }
+  .btn.dark { background: #292524; border-color: #292524; color: #fff; }
+  .btn.danger { color: #b91c1c; border-color: #fca5a5; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn.mini { padding: 3px 7px; font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .spacer { margin-left: auto; }
+
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+  .card + .card { margin-top: 10px; }
+  .pad { padding: 14px; }
+  .list > .item { padding: 12px 14px; border-top: 1px solid #efedeb; display: flex; gap: 10px; align-items: flex-start; }
+  .list > .item:first-child { border-top: none; }
+  .list > .item:hover { background: #faf9f8; }
+  .grow { flex: 1; min-width: 0; }
+  .name { font-weight: 600; }
+  .meta { font-size: 12px; color: var(--muted); }
+  .mono { font-family: Consolas, "Courier New", monospace; }
+  .empty { padding: 26px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; background: #fff; }
+
+  .badge { display: inline-block; border-radius: 4px; padding: 1px 8px; font-size: 12px; font-weight: 600; }
+  .st-draft{background:#e7e5e4;color:#44403c} .st-submitted{background:#e0f2fe;color:#075985}
+  .st-picking{background:#fef3c7;color:#92400e} .st-picked{background:#e0e7ff;color:#3730a3}
+  .st-approved{background:#d1fae5;color:#065f46} .st-exported{background:var(--accent);color:#fff}
+  .st-rejected{background:#fee2e2;color:#991b1b}
+
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 3px 11px;
+          font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .chip.on { background: #292524; border-color: #292524; color: #fff; }
+
+  label.f { display: block; }
+  label.f span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  input[type=text], input[type=number], input[type=date], select, textarea {
+    width: 100%; border: 1px solid var(--line); border-radius: 5px; padding: 7px 8px; background: #fff;
+  }
+  input:focus, select:focus, textarea:focus { outline: 2px solid rgba(127,29,46,.25); border-color: var(--accent); }
+  .grid { display: grid; gap: 12px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  @media (max-width: 640px) { .g2, .g3 { grid-template-columns: 1fr; } }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); background: #faf9f8; padding: 8px; }
+  td { padding: 8px; border-top: 1px solid #efedeb; }
+  .scroll { overflow-x: auto; }
+
+  .modal-bg { position: fixed; inset: 0; background: rgba(28,25,23,.5); display: grid; place-items: center;
+              padding: 16px; z-index: 40; }
+  .modal { background: #fff; border-radius: 8px; width: 100%; max-width: 560px; max-height: 88vh;
+           display: flex; flex-direction: column; overflow: hidden; }
+  .modal h3 { margin: 0; font-size: 17px; }
+  .modal .head { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+  .modal .body { padding: 14px; overflow: auto; }
+  .modal .foot { padding: 12px 14px; border-top: 1px solid var(--line); display: flex; gap: 8px; flex-wrap: wrap; }
+  .x { border: none; background: none; cursor: pointer; color: var(--muted); font-size: 20px; line-height: 1; }
+
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #1c1917; color: #fff;
+           padding: 9px 16px; border-radius: 6px; z-index: 60; font-size: 14px; }
+  .stat { background: #f5f4f2; border-radius: 6px; padding: 10px; text-align: center; }
+  .stat b { display: block; font-size: 22px; }
+  .warn { background: #fef2f2; color: #991b1b; border-radius: 5px; padding: 10px; font-size: 13px; }
+  .note { background: #f5f4f2; border-radius: 5px; padding: 10px; font-size: 13px; color: #57534e; }
+  pre.dump { background: #1c1917; color: #e7e5e4; padding: 10px; border-radius: 6px; max-height: 320px;
+             overflow: auto; font-size: 12px; margin: 0; }
+  .diff { border-color: #d97706 !important; background: #fffbeb; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+
+/* ============================================================ константы */
+
+const KEY = 'deliord_db_v1';
+
+const STATUS = {
+  draft:     'Черновик',
+  submitted: 'Отправлена',
+  picking:   'В подборе',
+  picked:    'Подобрана',
+  approved:  'Проверена',
+  exported:  'Выгружена',
+  rejected:  'Возвращена'
+};
+
+const ROLES = {
+  customer:  'Заказчик',
+  warehouse: 'Работник склада',
+  manager:   'Менеджер',
+  admin:     'Администратор'
+};
+
+/* ========================================================= данные ========= */
+
+function seed() {
+  const manufacturers = [
+    { id:'m1', name:'МК «Останкино»', inn:'7715034360', region:'Россия, Москва', note:'Вареные группы' },
+    { id:'m2', name:'МПЗ «Микоян»',   inn:'7722169626', region:'Россия, Москва', note:'' },
+    { id:'m3', name:'МК «Дымов»',     inn:'7728295313', region:'Россия, Москва', note:'' },
+    { id:'m4', name:'МК «Велком»',    inn:'5003052454', region:'Россия, Московская обл.', note:'Деликатесы' },
+    { id:'m5', name:'ГК «Черкизово»', inn:'7718118413', region:'Россия, Москва', note:'' }
+  ];
+  const units = [
+    { id:'u-kg', name:'кг', note:'Килограмм' },
+    { id:'u-sht', name:'шт', note:'Штука' },
+    { id:'u-upak', name:'упак', note:'Упаковка' },
+    { id:'u-yash', name:'ящ', note:'Ящик' }
+  ];
+  const types = [
+    { id:'t1', name:'Вареная', note:'' },
+    { id:'t2', name:'Сосиски', note:'' },
+    { id:'t3', name:'Сардельки', note:'' },
+    { id:'t4', name:'Варено-копченая', note:'' },
+    { id:'t5', name:'Полукопченая', note:'' },
+    { id:'t6', name:'Сырокопченая', note:'' },
+    { id:'t7', name:'Ветчина', note:'' },
+    { id:'t8', name:'Деликатесы', note:'' },
+    { id:'t9', name:'Паштеты', note:'' }
+  ];
+  const rows = [
+    ['Колбаса «Докторская» ГОСТ','u-kg',0.5,'m1','t1','ART-1001','10001'],
+    ['Колбаса «Молочная»','u-kg',0.45,'m1','t1','ART-1002','10002'],
+    ['Сосиски «Сливочные»','u-kg',0.4,'m2','t2','ART-1010','10010'],
+    ['Шпикачки «Московские»','u-kg',0.5,'m2','t2','ART-1012','10012'],
+    ['Сардельки «Классические»','u-kg',0.6,'m2','t3','ART-1011','10011'],
+    ['Сервелат «Финский» в/к','u-kg',0.35,'m3','t4','ART-1020','10020'],
+    ['Колбаса «Краковская» п/к','u-kg',0.4,'m3','t5','ART-1021','10021'],
+    ['Колбаса «Брауншвейгская» с/к','u-kg',0.3,'m4','t6','ART-1030','10030'],
+    ['Ветчина «Классическая»','u-sht',0.5,'m5','t7','ART-1040','10040'],
+    ['Карбонад «Особый» к/в','u-kg',0.7,'m5','t8','ART-1041','10041'],
+    ['Грудинка «Домашняя» к/в','u-kg',0.6,'m4','t8','ART-1042','10042'],
+    ['Паштет печёночный','u-sht',0.2,'m3','t9','ART-1050','10050']
+  ];
+  const catalog = rows.map((r, i) => ({
+    id: 'p' + (i + 1), name: r[0], unitId: r[1], weight: r[2],
+    manufacturerId: r[3], typeId: r[4], article: r[5], code: r[6]
+  }));
+
+  const users = [
+    { id:'u1', name:'Иванова М. В.', role:'customer', org:'ООО «Продторг»', inn:'7701234567', address:'г. Москва, ул. Складская, 12, док 3' },
+    { id:'u2', name:'Смирнов А. П.', role:'customer', org:'ИП Смирнов А. П.', inn:'502912345678', address:'г. Мытищи, ул. Юбилейная, 3, склад 4' },
+    { id:'u3', name:'Петров С. Н.', role:'warehouse' },
+    { id:'u4', name:'Сидорова А. Ю.', role:'manager' },
+    { id:'u5', name:'Администратор', role:'admin' }
+  ];
+
+  const today = new Date().toISOString().slice(0, 10);
+  const orders = [
+    { id:'o1', number:'DO-000001', customerId:'u1', date:today, status:'submitted', comment:'', updatedAt:nowIso(),
+      items:[ {id:'i1',productId:'p1',ordered:40,fact:null},
+              {id:'i2',productId:'p3',ordered:25,fact:null},
+              {id:'i3',productId:'p9',ordered:12,fact:null} ] },
+    { id:'o2', number:'DO-000002', customerId:'u2', date:today, status:'picked', comment:'', updatedAt:nowIso(),
+      items:[ {id:'i4',productId:'p6',ordered:20,fact:18},
+              {id:'i5',productId:'p11',ordered:15,fact:15} ] }
+  ];
+
+  return { manufacturers, units, types, catalog, users, orders, counter: 2 };
+}
+
+/* ========================================================= утилиты ======== */
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const nowIso = () => new Date().toISOString();
+const num = v => (v === null || v === undefined || v === '' ? 0 : Number(v));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+  ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
+const fmtDate = s => (s ? s.split('-').reverse().join('.') : '—');
+const fmtDT = iso => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return isNaN(d) ? '—' : d.toLocaleString('ru-RU',
+    { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+};
+const plusDays = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+
+const byId = (arr, id) => arr.find(x => x.id === id) || {};
+const prod = id => byId(db.catalog, id);
+const unitName = p => byId(db.units, p.unitId).name || '';
+const typeName = p => byId(db.types, p.typeId).name || '—';
+const manName  = p => byId(db.manufacturers, p.manufacturerId).name || '—';
+const customerOf = o => byId(db.users, o.customerId);
+
+function orderWeight(o) {
+  return o.items.reduce((s, it) => {
+    const p = prod(it.productId);
+    return s + num(it.fact === null ? it.ordered : it.fact) * num(p.weight);
+  }, 0);
+}
+
+function problems(o) {
+  const c = customerOf(o), list = [];
+  if (!c.inn) list.push('У заказчика не заполнен ИНН');
+  if (!c.address) list.push('У заказчика не указан адрес доставки');
+  if (!o.date) list.push('Не указана дата отгрузки');
+  if (!o.items.length) list.push('В заявке нет ни одной позиции');
+  o.items.forEach(it => {
+    const p = prod(it.productId);
+    if (!num(it.ordered) && !num(it.fact)) list.push('«' + p.name + '»: нулевое количество');
+    if (it.fact === null || it.fact === '') list.push('«' + p.name + '»: не заполнен факт подбора');
+  });
+  return list;
+}
+
+/* ================================================= состояние и хранение === */
+
+let db = null;
+let state = {
+  userId: null,
+  tab: 'orders',
+  book: 'catalog',
+  openOrder: null,
+  status: 'all',
+  date: '',
+  modal: null,
+  exportDate: new Date().toISOString().slice(0, 10),
+  exportPreview: ''
+};
+let toastTimer = null;
+
+function migrate(d) {
+  if (!d.manufacturers) {
+    const names = [...new Set(d.catalog.map(p => p.manufacturer).filter(Boolean))];
+    d.manufacturers = names.map(n => ({ id: uid(), name: n, inn:'', region:'', note:'' }));
+    d.catalog.forEach(p => {
+      const m = d.manufacturers.find(x => x.name === p.manufacturer);
+      p.manufacturerId = m ? m.id : ''; delete p.manufacturer;
+    });
+  }
+  [['units','unit','unitId'], ['types','type','typeId']].forEach(([book, oldKey, idKey]) => {
+    if (d[book]) return;
+    const names = [...new Set(d.catalog.map(p => p[oldKey]).filter(Boolean))];
+    d[book] = names.map(n => ({ id: uid(), name: n, note: '' }));
+    d.catalog.forEach(p => {
+      const f = d[book].find(x => x.name === p[oldKey]);
+      p[idKey] = f ? f.id : ''; delete p[oldKey];
+    });
+  });
+  d.orders.forEach(o => { if (!o.updatedAt) o.updatedAt = nowIso(); delete o.time; });
+  if (typeof d.counter !== 'number') d.counter = d.orders.length;
+  return d;
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    db = raw ? migrate(JSON.parse(raw)) : seed();
+  } catch (e) {
+    db = seed();
+  }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch (e) { toast('Не удалось сохранить: хранилище браузера недоступно'); }
+}
+function commit() { save(); render(); }
+
+function touch(o) { o.updatedAt = nowIso(); }
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  if (el) el.remove();
+  const d = document.createElement('div');
+  d.id = 'toast'; d.className = 'toast'; d.textContent = msg;
+  document.body.appendChild(d);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => d.remove(), 2600);
+}
+
+const me = () => byId(db.users, state.userId);
+const isRole = (...r) => r.includes(me().role);
+
+/* ==================================================== разметка: каркас ==== */
+
+function render() {
+  const app = document.getElementById('app');
+  if (!state.userId || !byId(db.users, state.userId).id) { app.innerHTML = loginScreen(); return; }
+
+  const tabs = [['orders','Заявки', true],
+                ['refs','Справочники', isRole('manager','admin')],
+                ['export','Выгрузка', isRole('manager','admin')],
+                ['service','Сервис', isRole('admin')]].filter(t => t[2]);
+
+  if (!tabs.some(t => t[0] === state.tab)) state.tab = 'orders';
+
+  let body = '';
+  if (state.tab === 'orders')  body = state.openOrder ? orderScreen() : ordersScreen();
+  if (state.tab === 'refs')    body = refsScreen();
+  if (state.tab === 'export')  body = exportScreen();
+  if (state.tab === 'service') body = serviceScreen();
+
+  const u = me();
+  app.innerHTML =
+    '<header class="top"><div class="wrap">' +
+      '<div class="brand"><div class="logo">D</div>' +
+        '<div><h1>DeliOrd</h1><div class="sub">заявки и отгрузки</div></div>' +
+        '<div class="who"><span>' + esc(u.org || u.name) + ' · ' + esc(ROLES[u.role]) + '</span>' +
+        '<button class="btn mini" data-act="logout">Сменить</button></div>' +
+      '</div>' +
+      '<nav class="tabs">' + tabs.map(t =>
+        '<button class="' + (state.tab === t[0] ? 'on' : '') + '" data-act="tab" data-v="' + t[0] + '">' + t[1] + '</button>'
+      ).join('') + '</nav>' +
+    '</div></header>' +
+    '<main><div class="wrap">' + body + '</div></main>' +
+    (state.modal ? modalHtml() : '');
+}
+
+/* ============================================================ вход ======== */
+
+function loginScreen() {
+  const groups = Object.keys(ROLES).map(r => {
+    const list = db.users.filter(u => u.role === r);
+    if (!list.length) return '';
+    return '<div class="meta" style="margin:12px 0 4px">' + ROLES[r] + '</div>' +
+      '<div class="card list">' + list.map(u =>
+        '<div class="item" style="cursor:pointer" data-act="login" data-v="' + u.id + '">' +
+          '<div class="grow"><div class="name">' + esc(u.org || u.name) + '</div>' +
+          '<div class="meta">' + esc(u.name) + '</div></div>' +
+          '<div class="meta">войти →</div></div>').join('') + '</div>';
+  }).join('');
+
+  return '<div class="wrap" style="max-width:520px;padding-top:40px">' +
+    '<div class="brand"><div class="logo">D</div><div><h1>DeliOrd</h1>' +
+    '<div class="sub">тестовая версия · выберите пользователя</div></div></div>' +
+    groups + '</div>';
+}
+
+/* ====================================================== список заявок ===== */
+
+function visibleOrders() {
+  const u = me();
+  return db.orders
+    .filter(o => u.role !== 'customer' || o.customerId === u.id)
+    .filter(o => u.role !== 'warehouse' || o.status !== 'draft')
+    .filter(o => !state.date || o.date === state.date)
+    .filter(o => state.status === 'all' || o.status === state.status)
+    .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+}
+
+function ordersScreen() {
+  const list = visibleOrders();
+  const canCreate = isRole('customer', 'manager', 'admin');
+
+  const dateBtns = [['', 'Все даты'], [new Date().toISOString().slice(0,10), 'Сегодня'], [plusDays(1), 'Завтра']]
+    .map(d => '<button class="chip ' + (state.date === d[0] ? 'on' : '') + '" data-act="date" data-v="' + d[0] + '">' + d[1] + '</button>')
+    .join('');
+
+  const chips = ['all'].concat(Object.keys(STATUS)).map(s =>
+    '<button class="chip ' + (state.status === s ? 'on' : '') + '" data-act="status" data-v="' + s + '">' +
+    (s === 'all' ? 'Все статусы' : STATUS[s]) + '</button>').join('');
+
+  const rows = list.length ? list.map(o => {
+    const c = customerOf(o);
+    return '<div class="item" style="cursor:pointer" data-act="open" data-v="' + o.id + '">' +
+      '<div class="grow">' +
+        '<div class="row" style="gap:8px">' +
+          '<span class="mono meta">' + o.number + '</span>' +
+          '<span class="badge st-' + o.status + '">' + STATUS[o.status] + '</span>' +
+          '<span class="meta">отгрузка ' + fmtDate(o.date) + '</span>' +
+        '</div>' +
+        '<div class="name" style="margin-top:3px">' + esc(c.org || c.name) + '</div>' +
+        '<div class="meta">Позиций: ' + o.items.length + ' · вес ' + orderWeight(o).toFixed(2) + ' кг</div>' +
+        '<div class="meta">Изменена ' + fmtDT(o.updatedAt) + '</div>' +
+      '</div></div>';
+  }).join('') : '';
+
+  return '<div class="row"><h2 class="page">Заявки на отгрузку</h2>' +
+      (canCreate ? '<button class="btn primary spacer" data-act="new">+ Новая заявка</button>' : '') + '</div>' +
+    '<p class="hint">Фильтры по дате отгрузки и статусу складываются между собой.</p>' +
+    '<div class="row" style="margin-bottom:8px">' +
+      '<input type="date" style="width:auto" value="' + state.date + '" data-act="dateinput">' + dateBtns +
+      '<span class="meta spacer">Показано: ' + list.length + '</span></div>' +
+    '<div class="row" style="margin-bottom:12px">' + chips + '</div>' +
+    (rows ? '<div class="card list">' + rows + '</div>'
+          : '<div class="empty">Под фильтры ничего не попало.</div>');
+}
+
+/* ======================================================== карта заявки ==== */
+
+function orderPerms(o) {
+  const u = me();
+  const admin = u.role === 'admin';
+  return {
+    admin: admin,
+    header: admin || (u.role === 'customer' && o.customerId === u.id && o.status === 'draft'),
+    ordered: admin || (u.role === 'customer' && o.customerId === u.id && o.status === 'draft'),
+    fact: admin || (u.role === 'warehouse' && ['submitted','picking','rejected'].includes(o.status))
+  };
+}
+
+function orderScreen() {
+  const o = db.orders.find(x => x.id === state.openOrder);
+  if (!o) { state.openOrder = null; return ordersScreen(); }
+  const u = me();
+  if (u.role === 'customer' && o.customerId !== u.id) {
+    return '<div class="empty">Эта заявка принадлежит другому заказчику.<br><br>' +
+      '<button class="btn" data-act="back">К своим заявкам</button></div>';
+  }
+
+  const c = customerOf(o), pm = orderPerms(o), issues = problems(o);
+  const canAdd = pm.ordered || pm.fact;
+
+  const items = o.items.length ? o.items.map(it => {
+    const p = prod(it.productId);
+    const diff = it.fact !== null && it.fact !== '' && num(it.fact) !== num(it.ordered);
+    return '<div style="padding:12px 0;border-top:1px solid #efedeb">' +
+      '<div class="row" style="align-items:flex-start">' +
+        '<div class="grow"><div class="name">' + esc(p.name) + '</div>' +
+        '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + '</div>' +
+        '<div class="meta">' + esc(manName(p)) + ' · ' + esc(typeName(p)) + ' · ' + p.weight + ' кг/' + esc(unitName(p)) + '</div></div>' +
+        (canAdd ? '<button class="btn mini danger" data-act="delitem" data-v="' + it.id + '">удалить</button>' : '') +
+      '</div>' +
+      '<div class="grid g2" style="max-width:380px;margin-top:8px">' +
+        '<label class="f"><span>Заказано, ' + esc(unitName(p)) + '</span>' +
+          '<input type="number" min="0" step="0.01" value="' + it.ordered + '" ' +
+          (pm.ordered ? '' : 'disabled ') + 'data-act="qty" data-v="' + it.id + '" data-field="ordered"></label>' +
+        '<label class="f"><span>Факт, ' + esc(unitName(p)) + '</span>' +
+          '<input type="number" min="0" step="0.01" class="' + (diff ? 'diff' : '') + '" placeholder="—" value="' +
+          (it.fact === null ? '' : it.fact) + '" ' + (pm.fact ? '' : 'disabled ') +
+          'data-act="qty" data-v="' + it.id + '" data-field="fact"></label>' +
+      '</div></div>';
+  }).join('') : '<div class="empty" style="margin-top:10px">Пусто. Добавьте позиции из справочника продукции.</div>';
+
+  const acts = [];
+  if (isRole('customer','admin') && o.status === 'draft')
+    acts.push(btn('primary','submit','Отправить на склад', !o.items.length));
+  if (isRole('customer','admin') && o.status === 'submitted')
+    acts.push(btn('','withdraw','Отозвать'));
+  if (isRole('warehouse','admin') && o.status === 'submitted')
+    acts.push(btn('dark','take','Взять в подбор'));
+  if (isRole('warehouse','admin') && ['picking','rejected'].includes(o.status)) {
+    acts.push(btn('','factall','Факт = заказ'));
+    acts.push(btn('primary','finish','Подбор завершён', o.items.some(i => i.fact === null || i.fact === '')));
+  }
+  if (isRole('manager','admin') && ['picked','approved'].includes(o.status)) {
+    acts.push(btn('primary','approve','Проверено', issues.length > 0 || o.status === 'approved'));
+    acts.push(btn('danger','reject','Вернуть на склад'));
+  }
+  if (pm.admin && o.status === 'exported') acts.push(btn('danger','reopen','Снять признак выгрузки'));
+  if (pm.admin) acts.push('<span class="spacer"></span>' + btn('danger','delorder','Удалить заявку'));
+
+  return '<button class="btn mini" data-act="back" style="margin-bottom:10px">← К списку заявок</button>' +
+    '<div class="card"><div class="pad" style="border-bottom:1px solid var(--line)">' +
+      '<div class="row"><span class="mono" style="font-size:18px">' + o.number + '</span>' +
+        '<span class="badge st-' + o.status + '">' + STATUS[o.status] + '</span></div>' +
+      '<div class="grid g3" style="margin-top:12px">' +
+        '<label class="f"><span>Заказчик</span><div class="name" style="padding:6px 0">' + esc(c.org || c.name) + '</div></label>' +
+        '<label class="f"><span>Дата отгрузки</span>' +
+          (pm.header ? '<input type="date" value="' + o.date + '" data-act="shipdate">'
+                     : '<div style="padding:6px 0">' + fmtDate(o.date) + '</div>') + '</label>' +
+        '<label class="f"><span>Изменена</span><div style="padding:6px 0;color:var(--muted)">' + fmtDT(o.updatedAt) + '</div></label>' +
+      '</div>' +
+      '<div class="note" style="margin-top:12px">ИНН ' + (c.inn ? esc(c.inn) : '<b style="color:#b91c1c">не заполнен</b>') +
+        '<br>Доставка: ' + (c.address ? esc(c.address) : '<b style="color:#b91c1c">адрес не указан</b>') + '</div>' +
+      (o.comment ? '<div class="warn" style="margin-top:10px"><b>Комментарий менеджера:</b> ' + esc(o.comment) + '</div>' : '') +
+    '</div>' +
+    '<div class="pad">' +
+      '<div class="row"><b>Состав заявки</b>' +
+        (canAdd ? '<button class="btn spacer" data-act="picker">+ Добавить продукцию</button>' : '') + '</div>' +
+      items +
+      '<div class="meta" style="text-align:right;margin-top:10px">Позиций: ' + o.items.length +
+        ' · вес по факту: <b>' + orderWeight(o).toFixed(2) + ' кг</b></div>' +
+    '</div>' +
+    '<div class="pad row" style="background:#faf9f8;border-top:1px solid var(--line)">' + acts.join('') + '</div>' +
+    (isRole('manager','admin') && issues.length && ['picked','approved'].includes(o.status)
+      ? '<div class="pad" style="border-top:1px solid var(--line)"><div class="warn"><b>Заявку нельзя выгрузить</b><ul style="margin:6px 0 0 18px;padding:0">' +
+        issues.map(i => '<li>' + esc(i) + '</li>').join('') + '</ul></div></div>' : '') +
+    '</div>';
+}
+
+function btn(kind, act, label, disabled) {
+  return '<button class="btn ' + kind + '" data-act="' + act + '"' + (disabled ? ' disabled' : '') + '>' + label + '</button>';
+}
+
+/* ========================================================= справочники ==== */
+
+function refsScreen() {
+  const books = [['catalog','Продукция'], ['producers','Производители'],
+                 ['classifiers','Ед. изм. и типы'], ['users','Пользователи']];
+  const nav = '<div class="row" style="margin-bottom:14px">' + books.map(b =>
+    '<button class="chip ' + (state.book === b[0] ? 'on' : '') + '" data-act="book" data-v="' + b[0] + '">' +
+    b[1] + '</button>').join('') + '</div>';
+
+  let body = '';
+  if (state.book === 'catalog') body = catalogBook();
+  if (state.book === 'producers') body = producersBook();
+  if (state.book === 'classifiers') body = simpleBook('units','Единицы измерения','Подставляются в карточку продукции и в колонки количества.') +
+                                            '<div style="height:26px"></div>' +
+                                            simpleBook('types','Типы продукции','Товарная группа для поиска при наборе заявки.');
+  if (state.book === 'users') body = usersBook();
+  return nav + body;
+}
+
+function catalogBook() {
+  const q = (state.q || '').toLowerCase();
+  const list = db.catalog
+    .filter(p => state.mf ? p.manufacturerId === state.mf : true)
+    .filter(p => (p.name + p.article + p.code + manName(p) + typeName(p)).toLowerCase().includes(q));
+
+  const opts = '<option value="">Все производители</option>' + db.manufacturers.map(m =>
+    '<option value="' + m.id + '"' + (state.mf === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('');
+
+  const rows = list.map(p =>
+    '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc(unitName(p)) + '</td><td>' + p.weight + '</td>' +
+    '<td>' + esc(manName(p)) + '</td><td>' + esc(typeName(p)) + '</td>' +
+    '<td class="mono">' + esc(p.article) + '</td><td class="mono">' + esc(p.code) + '</td>' +
+    '<td style="text-align:right;white-space:nowrap">' +
+      '<button class="btn mini" data-act="editprod" data-v="' + p.id + '">правка</button> ' +
+      '<button class="btn mini danger" data-act="delprod" data-v="' + p.id + '">×</button></td></tr>').join('');
+
+  return '<div class="row"><h2 class="page">Справочник продукции</h2>' +
+    '<button class="btn primary spacer" data-act="newprod">+ Добавить</button></div>' +
+    '<div class="row" style="margin:10px 0">' +
+      '<input type="text" placeholder="Поиск по справочнику" value="' + esc(state.q || '') + '" data-act="q" style="max-width:280px">' +
+      '<select style="width:auto" data-act="mf">' + opts + '</select>' +
+      '<span class="meta spacer">' + list.length + ' поз.</span></div>' +
+    '<div class="card scroll"><table><thead><tr><th>Наименование</th><th>Ед</th><th>Вес</th>' +
+    '<th>Производитель</th><th>Тип</th><th>Артикул</th><th>Код</th><th></th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="8" class="meta">Ничего не найдено</td></tr>') + '</tbody></table></div>';
+}
+
+function producersBook() {
+  const used = id => db.catalog.filter(p => p.manufacturerId === id).length;
+  return '<div class="row"><h2 class="page">Справочник производителей</h2>' +
+    '<button class="btn primary spacer" data-act="newman">+ Добавить</button></div>' +
+    '<p class="hint">Продукция ссылается на производителя: переименование меняет его во всех карточках и в выгрузке.</p>' +
+    '<div class="card list">' + db.manufacturers.map(m =>
+      '<div class="item"><div class="grow"><div class="name">' + esc(m.name) + '</div>' +
+      '<div class="meta">ИНН ' + esc(m.inn || '—') + (m.region ? ' · ' + esc(m.region) : '') + '</div>' +
+      '<div class="meta">Позиций продукции: ' + used(m.id) + (m.note ? ' · ' + esc(m.note) : '') + '</div></div>' +
+      '<button class="btn mini" data-act="editman" data-v="' + m.id + '">правка</button> ' +
+      '<button class="btn mini danger" data-act="delman" data-v="' + m.id + '">×</button></div>').join('') +
+    '</div>';
+}
+
+function simpleBook(book, title, hint) {
+  const idKey = book === 'units' ? 'unitId' : 'typeId';
+  const used = id => db.catalog.filter(p => p[idKey] === id).length;
+  return '<div class="row"><b style="font-size:17px">' + title + '</b>' +
+    '<button class="btn spacer" data-act="newsimple" data-v="' + book + '">+ Добавить</button></div>' +
+    '<p class="hint">' + hint + '</p>' +
+    '<div class="card list">' + db[book].map(x =>
+      '<div class="item"><div class="grow"><div class="name">' + esc(x.name) + '</div>' +
+      '<div class="meta">' + (x.note ? esc(x.note) + ' · ' : '') + 'позиций продукции: ' + used(x.id) + '</div></div>' +
+      '<button class="btn mini" data-act="editsimple" data-v="' + book + ':' + x.id + '">правка</button> ' +
+      '<button class="btn mini danger" data-act="delsimple" data-v="' + book + ':' + x.id + '">×</button></div>').join('') +
+    '</div>';
+}
+
+function usersBook() {
+  const isAdmin = isRole('admin');
+  const groups = Object.keys(ROLES).map(r => {
+    const list = db.users.filter(u => u.role === r)
+      .sort((a, b) => (a.org || a.name).localeCompare(b.org || b.name, 'ru'));
+    const rows = list.length ? list.map(u => {
+      const may = isAdmin || u.role !== 'admin';
+      return '<div class="item"><div class="grow"><div class="name">' + esc(u.org || u.name) + '</div>' +
+        (u.role === 'customer'
+          ? '<div class="meta">' + esc(u.name) + ' · ИНН ' + esc(u.inn || '—') + ' · ' + esc(u.address || 'адрес не указан') + '</div>'
+          : '') + '</div>' +
+        (may ? '<button class="btn mini" data-act="edituser" data-v="' + u.id + '">правка</button> ' +
+               '<button class="btn mini danger" data-act="deluser" data-v="' + u.id + '">×</button>' : '') +
+        '</div>';
+    }).join('') : '<div class="item meta">Нет пользователей с этой ролью.</div>';
+    return '<div class="meta" style="margin:14px 0 4px">' + ROLES[r] + ' · ' + list.length + '</div>' +
+      '<div class="card list">' + rows + '</div>';
+  }).join('');
+
+  return '<div class="row"><h2 class="page">Пользователи</h2>' +
+    '<button class="btn primary spacer" data-act="newuser">+ Добавить</button></div>' +
+    '<p class="hint">Реквизиты заказчика подставляются в его заявки и в файл выгрузки.</p>' + groups;
+}
+
+/* ============================================================ выгрузка ==== */
+
+function exportRows(date) {
+  const out = [];
+  db.orders.filter(o => o.date === date && o.status === 'approved').forEach(o => {
+    const c = customerOf(o);
+    o.items.forEach(it => {
+      const p = prod(it.productId), m = byId(db.manufacturers, p.manufacturerId);
+      const qty = num(it.fact === null ? it.ordered : it.fact);
+      out.push([fmtDate(o.date), fmtDT(o.updatedAt), o.number, c.org, c.inn, c.address,
+        p.code, p.article, p.name, m.name || '', m.inn || '', typeName(p), unitName(p),
+        qty.toFixed(3).replace('.', ','), num(p.weight).toFixed(3).replace('.', ','),
+        (qty * num(p.weight)).toFixed(3).replace('.', ',')]);
+    });
+  });
+  return out;
+}
+
+function exportCsv(date) {
+  const head = ['Дата','ИзмененаЗаявка','НомерЗаявки','Контрагент','ИНН','АдресДоставки','Код','Артикул',
+    'Номенклатура','Производитель','ИННПроизводителя','ТипПродукции','ЕдИзм','Количество','ВесЕд','ВесИтого'];
+  return [head].concat(exportRows(date))
+    .map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(';'))
+    .join('\r\n');
+}
+
+function exportScreen() {
+  const d = state.exportDate;
+  const all = db.orders.filter(o => o.date === d);
+  const ready = all.filter(o => o.status === 'approved');
+  const waiting = all.filter(o => ['submitted','picking','picked','rejected'].includes(o.status));
+  const done = all.filter(o => o.status === 'exported');
+
+  return '<h2 class="page">Выгрузка в 1С УТ</h2>' +
+    '<p class="hint">В файл попадают только проверенные заявки на выбранную дату. Количество берётся из колонки «Факт». ' +
+    'После выгрузки заявки получают статус «Выгружена».</p>' +
+    '<div class="card pad">' +
+      '<div class="row"><label class="f"><span>Дата отгрузки</span>' +
+        '<input type="date" value="' + d + '" data-act="expdate" style="width:auto"></label>' +
+        '<button class="btn primary" data-act="doexport">Выгрузить файл</button>' +
+        '<button class="btn" data-act="showexport">Показать содержимое</button></div>' +
+      '<div class="grid g3" style="margin-top:14px">' +
+        '<div class="stat"><b style="color:#065f46">' + ready.length + '</b>готовы к выгрузке</div>' +
+        '<div class="stat"><b style="color:#92400e">' + waiting.length + '</b>ещё в работе</div>' +
+        '<div class="stat"><b>' + done.length + '</b>уже выгружены</div>' +
+      '</div>' +
+      (waiting.length ? '<div class="warn" style="margin-top:12px">Не попадут в файл: ' +
+        waiting.map(o => o.number + ' (' + STATUS[o.status].toLowerCase() + ')').join(', ') + '</div>' : '') +
+      (state.exportPreview ? '<pre class="dump" style="margin-top:12px">' + esc(state.exportPreview) + '</pre>' : '') +
+    '</div>';
+}
+
+/* ============================================================= сервис ===== */
+
+function serviceScreen() {
+  return '<h2 class="page">Сервисные функции</h2>' +
+    '<p class="hint">Раздел доступен только администратору. База хранится в этом браузере, поэтому копию стоит сохранять файлом.</p>' +
+    '<div class="card pad">' +
+      '<b>База данных</b>' +
+      '<p class="hint" style="margin:6px 0 10px">Справочники, пользователи и заявки: ' + db.catalog.length +
+      ' позиций продукции, ' + db.users.length + ' пользователей, ' + db.orders.length + ' заявок.</p>' +
+      '<div class="row">' +
+        '<button class="btn dark" data-act="backup">Сохранить базу в файл</button>' +
+        '<button class="btn" data-act="restorefile">Восстановить из файла</button>' +
+        '<input type="file" id="restoreInput" accept=".json,application/json" style="display:none">' +
+      '</div></div>' +
+    '<div class="card pad"><b>Обслуживание</b><div class="row" style="margin-top:10px">' +
+      '<button class="btn" data-act="clearexported">Очистить выгруженные заявки</button>' +
+      '<button class="btn danger" data-act="reset">Сбросить базу</button>' +
+    '</div></div>';
+}
+
+/* ============================================================== окна ====== */
+
+function modalHtml() {
+  const m = state.modal;
+  const box = inner => '<div class="modal-bg" data-act="closemodal"><div class="modal" data-stop="1">' + inner + '</div></div>';
+
+  if (m.kind === 'picker') return box(pickerHtml());
+
+  if (m.kind === 'customer') {
+    const list = db.users.filter(u => u.role === 'customer');
+    return box('<div class="head"><h3>Заявка от имени заказчика</h3>' +
+      '<button class="x spacer" data-act="closemodal">×</button></div>' +
+      '<div class="body list" style="padding:0">' + list.map(c =>
+        '<div class="item" style="cursor:pointer" data-act="createfor" data-v="' + c.id + '">' +
+        '<div class="grow"><div class="name">' + esc(c.org) + '</div>' +
+        '<div class="meta">ИНН ' + esc(c.inn || '—') + '</div></div></div>').join('') + '</div>');
+  }
+
+  if (m.kind === 'dump') {
+    return box('<div class="head"><h3>' + esc(m.title) + '</h3><button class="x spacer" data-act="closemodal">×</button></div>' +
+      '<div class="body"><p class="hint">' + esc(m.hint || '') + '</p>' +
+      '<textarea id="dumpText" readonly style="height:260px;font-family:Consolas,monospace;font-size:12px">' +
+      esc(m.text) + '</textarea></div>' +
+      '<div class="foot"><button class="btn primary" data-act="copydump">Скопировать</button>' +
+      '<button class="btn" data-act="downloaddump">Скачать ' + esc(m.filename) + '</button>' +
+      '<button class="btn" data-act="closemodal">Закрыть</button>' +
+      '<span class="meta">' + (m.text.length / 1024).toFixed(1) + ' КБ</span></div>');
+  }
+
+  if (m.kind === 'restore') {
+    const d = m.data;
+    return box('<div class="head"><h3>Восстановить базу из файла?</h3></div>' +
+      '<div class="body"><p class="hint">Текущие данные будут заменены полностью. Файл: ' + esc(m.name) + '</p>' +
+      '<div class="grid g3">' +
+        '<div class="stat"><b>' + d.catalog.length + '</b>продукция<br><span class="meta">сейчас ' + db.catalog.length + '</span></div>' +
+        '<div class="stat"><b>' + d.users.length + '</b>пользователи<br><span class="meta">сейчас ' + db.users.length + '</span></div>' +
+        '<div class="stat"><b>' + d.orders.length + '</b>заявки<br><span class="meta">сейчас ' + db.orders.length + '</span></div>' +
+      '</div></div>' +
+      '<div class="foot"><button class="btn primary" data-act="applyrestore">Восстановить</button>' +
+      '<button class="btn" data-act="closemodal">Отмена</button></div>');
+  }
+
+  if (m.kind === 'form') {
+    const fields = m.fields.map(f => {
+      const val = m.draft[f.k] == null ? '' : m.draft[f.k];
+      if (f.type === 'select') {
+        return '<label class="f"><span>' + f.label + '</span><select data-act="field" data-v="' + f.k + '">' +
+          '<option value="">Выберите</option>' + f.options.map(o =>
+            '<option value="' + o.id + '"' + (val === o.id ? ' selected' : '') + '>' + esc(o.name) + '</option>').join('') +
+          '</select></label>';
+      }
+      return '<label class="f"><span>' + f.label + '</span>' +
+        '<input type="' + (f.type || 'text') + '" value="' + esc(val) + '" data-act="field" data-v="' + f.k + '"></label>';
+    }).join('');
+    return box('<div class="head"><h3>' + esc(m.title) + '</h3><button class="x spacer" data-act="closemodal">×</button></div>' +
+      '<div class="body"><div class="grid g2">' + fields + '</div></div>' +
+      '<div class="foot"><button class="btn primary" data-act="saveform">Сохранить</button>' +
+      '<button class="btn" data-act="closemodal">Отмена</button></div>');
+  }
+  return '';
+}
+
+function pickerHtml() {
+  const m = state.modal, o = db.orders.find(x => x.id === state.openOrder);
+  if (m.chosen) {
+    const p = prod(m.chosen);
+    return '<div class="head"><button class="btn mini" data-act="pickerback">← К списку</button>' +
+      '<button class="x spacer" data-act="closemodal">×</button></div>' +
+      '<div class="body"><div class="name" style="font-size:16px">' + esc(p.name) + '</div>' +
+      '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + ' · ' + esc(typeName(p)) + '</div>' +
+      '<div class="meta">' + esc(manName(p)) + ' · ' + p.weight + ' кг/' + esc(unitName(p)) + '</div>' +
+      '<label class="f" style="max-width:190px;margin-top:16px"><span>' + m.qtyLabel + ', ' + esc(unitName(p)) + '</span>' +
+      '<input type="number" min="0" step="0.01" id="qtyInput" value="' + (m.qty || '') + '" data-act="pickqty"></label>' +
+      '</div>' +
+      '<div class="foot"><button class="btn primary" data-act="addpick">Добавить в заявку</button>' +
+      '<button class="btn" data-act="pickerback">Отмена</button></div>';
+  }
+
+  const q = (m.q || '').toLowerCase();
+  const list = db.catalog
+    .filter(p => m.mf ? p.manufacturerId === m.mf : true)
+    .filter(p => (p.name + p.article + p.code + (m.mf ? '' : manName(p)) + typeName(p)).toLowerCase().includes(q));
+  const inOrder = o.items.map(i => i.productId);
+
+  const opts = '<option value="">Все производители</option>' + db.manufacturers.map(x =>
+    '<option value="' + x.id + '"' + (m.mf === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
+
+  return '<div class="head"><input type="text" id="pickSearch" placeholder="' +
+      (m.mf ? 'Наименование, артикул или код' : 'Наименование, артикул, код, производитель') +
+      '" value="' + esc(m.q || '') + '" data-act="pickq">' +
+      '<button class="x" data-act="closemodal">×</button></div>' +
+    '<div class="head" style="background:#faf9f8">' +
+      '<select data-act="pickmf">' + opts + '</select><span class="meta">' + list.length + ' поз.</span></div>' +
+    '<div class="body list" style="padding:0">' + (list.length ? list.map(p => {
+      const added = inOrder.includes(p.id);
+      return '<div class="item" style="cursor:' + (added ? 'default' : 'pointer') + ';opacity:' + (added ? '.4' : '1') + '"' +
+        (added ? '' : ' data-act="choose" data-v="' + p.id + '"') + '>' +
+        '<div class="grow"><div class="name">' + esc(p.name) + '</div>' +
+        '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + ' · ' + esc(typeName(p)) + '</div>' +
+        '<div class="meta">' + esc(manName(p)) + '</div></div>' +
+        '<div class="meta">' + (added ? 'в заявке' : '+') + '</div></div>';
+    }).join('') : '<div class="item meta">Ничего не найдено. Измените запрос или выберите «Все производители».</div>') +
+    '</div>';
+}
+
+/* =========================================================== действия ===== */
+
+function openForm(cfg) { state.modal = Object.assign({ kind: 'form' }, cfg); render(); }
+
+function productForm(p) {
+  openForm({
+    title: p ? 'Изменить позицию' : 'Новая позиция',
+    draft: Object.assign({ name:'', code:'', article:'', weight:'', unitId:'', typeId:'', manufacturerId:'' }, p || {}),
+    fields: [
+      { k:'name', label:'Наименование' },
+      { k:'manufacturerId', label:'Производитель', type:'select', options: db.manufacturers },
+      { k:'unitId', label:'Ед. измерения', type:'select', options: db.units },
+      { k:'typeId', label:'Тип продукции', type:'select', options: db.types },
+      { k:'weight', label:'Вес', type:'number' },
+      { k:'article', label:'Артикул' },
+      { k:'code', label:'Код' }
+    ],
+    save: d => {
+      if (!d.name.trim() || !d.code.trim()) return 'Заполните наименование и код';
+      if (!d.manufacturerId) return 'Выберите производителя';
+      if (!d.unitId) return 'Выберите единицу измерения';
+      if (!d.typeId) return 'Выберите тип продукции';
+      if (d.id) Object.assign(prod(d.id), d);
+      else db.catalog.push(Object.assign({ id: uid() }, d));
+      return null;
+    }
+  });
+}
+
+function manForm(m) {
+  openForm({
+    title: m ? 'Изменить производителя' : 'Новый производитель',
+    draft: Object.assign({ name:'', inn:'', region:'', note:'' }, m || {}),
+    fields: [ { k:'name', label:'Наименование' }, { k:'inn', label:'ИНН' },
+              { k:'region', label:'Страна, регион' }, { k:'note', label:'Примечание' } ],
+    save: d => {
+      if (!d.name.trim()) return 'Укажите наименование';
+      if (db.manufacturers.some(x => x.id !== d.id && x.name.toLowerCase() === d.name.trim().toLowerCase()))
+        return 'Такой производитель уже есть';
+      if (d.id) Object.assign(byId(db.manufacturers, d.id), d);
+      else db.manufacturers.push(Object.assign({ id: uid() }, d));
+      return null;
+    }
+  });
+}
+
+function simpleForm(book, item) {
+  openForm({
+    title: item ? 'Изменить запись' : 'Новая запись',
+    draft: Object.assign({ name:'', note:'' }, item || {}),
+    fields: [ { k:'name', label:'Наименование' }, { k:'note', label:'Расшифровка' } ],
+    save: d => {
+      if (!d.name.trim()) return 'Укажите наименование';
+      if (db[book].some(x => x.id !== d.id && x.name.toLowerCase() === d.name.trim().toLowerCase()))
+        return 'Такая запись уже есть';
+      if (d.id) Object.assign(byId(db[book], d.id), d);
+      else db[book].push(Object.assign({ id: uid() }, d));
+      return null;
+    }
+  });
+}
+
+function userForm(u) {
+  const roleOpts = Object.keys(ROLES)
+    .filter(r => isRole('admin') || r !== 'admin')
+    .map(r => ({ id: r, name: ROLES[r] }));
+  openForm({
+    title: u ? 'Изменить пользователя' : 'Новый пользователь',
+    draft: Object.assign({ name:'', role:'customer', org:'', inn:'', address:'' }, u || {}),
+    fields: [ { k:'name', label:'ФИО' }, { k:'role', label:'Роль', type:'select', options: roleOpts },
+              { k:'org', label:'Организация (для заказчика)' }, { k:'inn', label:'ИНН' },
+              { k:'address', label:'Адрес доставки' } ],
+    save: d => {
+      if (!d.name.trim()) return 'Укажите ФИО';
+      if (!d.role) return 'Укажите роль';
+      if (d.role === 'customer' && !String(d.org).trim()) return 'Укажите название организации';
+      if (d.id) Object.assign(byId(db.users, d.id), d);
+      else db.users.push(Object.assign({ id: uid() }, d));
+      return null;
+    }
+  });
+}
+
+function createOrder(customerId) {
+  db.counter += 1;
+  const o = { id: uid(), number: 'DO-' + String(db.counter).padStart(6, '0'), customerId,
+    date: plusDays(1), status: 'draft', comment: '', items: [], updatedAt: nowIso() };
+  db.orders.unshift(o);
+  state.modal = null;
+  state.openOrder = o.id;
+  commit();
+}
+
+function downloadText(text, filename, mime, bom) {
+  try {
+    const blob = new Blob([(bom ? '\uFEFF' : '') + text], { type: (mime || 'text/plain') + ';charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('Файл ' + filename + ' сохранён в папку загрузок');
+  } catch (e) {
+    toast('Скачивание недоступно, скопируйте текст вручную');
+  }
+}
+
+/* ============================================== обработка событий ========= */
+
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act, v = el.dataset.v;
+
+  if (act === 'closemodal' && ev.target.closest('[data-stop]') && !ev.target.matches('[data-act="closemodal"]')) return;
+
+  const o = state.openOrder ? db.orders.find(x => x.id === state.openOrder) : null;
+
+  switch (act) {
+    case 'login': state.userId = v; state.tab = 'orders'; render(); return;
+    case 'logout': state.userId = null; state.openOrder = null; render(); return;
+    case 'tab': state.tab = v; state.openOrder = null; state.exportPreview = ''; render(); return;
+    case 'book': state.book = v; render(); return;
+    case 'back': state.openOrder = null; render(); return;
+    case 'open': state.openOrder = v; render(); return;
+    case 'status': state.status = v; render(); return;
+    case 'date': state.date = v; render(); return;
+    case 'closemodal': state.modal = null; render(); return;
+
+    case 'new':
+      if (isRole('customer')) { createOrder(state.userId); return; }
+      state.modal = { kind: 'customer' }; render(); return;
+    case 'createfor': createOrder(v); return;
+
+    /* --- заявка --- */
+    case 'submit': o.status = 'submitted'; touch(o); toast('Заявка отправлена на склад'); commit(); return;
+    case 'withdraw': o.status = 'draft'; touch(o); toast('Заявка отозвана'); commit(); return;
+    case 'take': o.status = 'picking'; touch(o); toast('Заявка взята в подбор'); commit(); return;
+    case 'factall': o.items.forEach(i => { if (i.fact === null || i.fact === '') i.fact = i.ordered; }); touch(o); commit(); return;
+    case 'finish': o.status = 'picked'; touch(o); toast('Подбор завершён'); commit(); return;
+    case 'approve': o.status = 'approved'; touch(o); toast('Заявка проверена'); commit(); return;
+    case 'reject': {
+      const t = prompt('Что исправить на складе?');
+      if (t === null) return;
+      o.status = 'rejected'; o.comment = t; touch(o); toast('Заявка возвращена на склад'); commit(); return;
+    }
+    case 'reopen': o.status = 'approved'; touch(o); commit(); return;
+    case 'delorder':
+      if (!confirm('Удалить заявку без возможности восстановления?')) return;
+      db.orders = db.orders.filter(x => x.id !== o.id); state.openOrder = null; commit(); return;
+    case 'delitem': o.items = o.items.filter(i => i.id !== v); touch(o); commit(); return;
+
+    /* --- подбор --- */
+    case 'picker': {
+      const pm = orderPerms(o);
+      state.modal = { kind:'picker', mf:'', q:'', chosen:null, qty:'', qtyLabel: pm.ordered ? 'Заказать' : 'Подобрано, факт' };
+      render(); setTimeout(() => { const s = document.getElementById('pickSearch'); if (s) s.focus(); }, 0); return;
+    }
+    case 'choose':
+      state.modal.chosen = v; state.modal.qty = '';
+      render(); setTimeout(() => { const q = document.getElementById('qtyInput'); if (q) q.focus(); }, 0); return;
+    case 'pickerback': state.modal.chosen = null; render(); return;
+    case 'addpick': {
+      const m = state.modal, qty = num(m.qty);
+      if (!(qty > 0)) { toast('Укажите количество больше нуля'); return; }
+      const pm = orderPerms(o);
+      o.items.push({ id: uid(), productId: m.chosen,
+        ordered: pm.ordered ? qty : 0, fact: pm.ordered ? null : qty });
+      touch(o);
+      m.chosen = null; m.qty = ''; m.q = '';
+      commit(); return;
+    }
+
+    /* --- справочники --- */
+    case 'newprod': productForm(null); return;
+    case 'editprod': productForm(prod(v)); return;
+    case 'delprod': {
+      const used = db.orders.some(x => x.items.some(i => i.productId === v));
+      if (used) { toast('Нельзя удалить: позиция есть в заявках'); return; }
+      if (!confirm('Удалить позицию из справочника?')) return;
+      db.catalog = db.catalog.filter(p => p.id !== v); commit(); return;
+    }
+    case 'newman': manForm(null); return;
+    case 'editman': manForm(byId(db.manufacturers, v)); return;
+    case 'delman': {
+      const used = db.catalog.filter(p => p.manufacturerId === v).length;
+      if (used) { toast('Нельзя удалить: используется в ' + used + ' позициях'); return; }
+      if (!confirm('Удалить производителя?')) return;
+      db.manufacturers = db.manufacturers.filter(m => m.id !== v); commit(); return;
+    }
+    case 'newsimple': simpleForm(v, null); return;
+    case 'editsimple': { const [b, id] = v.split(':'); simpleForm(b, byId(db[b], id)); return; }
+    case 'delsimple': {
+      const [b, id] = v.split(':');
+      const idKey = b === 'units' ? 'unitId' : 'typeId';
+      const used = db.catalog.filter(p => p[idKey] === id).length;
+      if (used) { toast('Нельзя удалить: используется в ' + used + ' позициях'); return; }
+      db[b] = db[b].filter(x => x.id !== id); commit(); return;
+    }
+    case 'newuser': userForm(null); return;
+    case 'edituser': userForm(byId(db.users, v)); return;
+    case 'deluser': {
+      if (db.orders.some(x => x.customerId === v)) { toast('Нельзя удалить: по пользователю есть заявки'); return; }
+      if (v === state.userId) { toast('Нельзя удалить самого себя'); return; }
+      if (!confirm('Удалить пользователя?')) return;
+      db.users = db.users.filter(u => u.id !== v); commit(); return;
+    }
+    case 'saveform': {
+      const m = state.modal;
+      const err = m.save(m.draft);
+      if (err) { toast(err); return; }
+      state.modal = null; toast('Сохранено'); commit(); return;
+    }
+
+    /* --- выгрузка --- */
+    case 'showexport': state.exportPreview = exportCsv(state.exportDate) || 'Нет данных'; render(); return;
+    case 'doexport': {
+      const d = state.exportDate;
+      const ready = db.orders.filter(x => x.date === d && x.status === 'approved');
+      if (!ready.length) { toast('На эту дату нет проверенных заявок'); return; }
+      downloadText(exportCsv(d), 'DeliOrd_UT_' + d + '.csv', 'text/csv', true);
+      ready.forEach(x => { x.status = 'exported'; touch(x); });
+      commit(); return;
+    }
+
+    /* --- сервис --- */
+    case 'backup': {
+      const text = JSON.stringify({ app:'DeliOrd', version:1, savedAt: nowIso(), data: db }, null, 2);
+      const name = 'DeliOrd_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
+      state.modal = { kind:'dump', title:'Копия базы', text, filename: name,
+        hint:'Скачайте файл или скопируйте текст и сохраните его сами.' };
+      render(); return;
+    }
+    case 'downloaddump': downloadText(state.modal.text, state.modal.filename, 'application/json', false); return;
+    case 'copydump': {
+      const t = document.getElementById('dumpText');
+      t.select();
+      try { document.execCommand('copy'); toast('Скопировано в буфер обмена'); }
+      catch (e) { toast('Скопируйте текст вручную'); }
+      return;
+    }
+    case 'restorefile': document.getElementById('restoreInput').click(); return;
+    case 'applyrestore': {
+      db = state.modal.data; state.modal = null; state.openOrder = null;
+      if (!byId(db.users, state.userId).id) state.userId = null;
+      toast('База восстановлена'); commit(); return;
+    }
+    case 'clearexported': {
+      const before = db.orders.length;
+      db.orders = db.orders.filter(x => x.status !== 'exported');
+      toast('Убрано заявок: ' + (before - db.orders.length)); commit(); return;
+    }
+    case 'reset':
+      if (!confirm('Все заявки и правки справочников будут потеряны. Продолжить?')) return;
+      db = seed(); state.openOrder = null; toast('База сброшена'); commit(); return;
+  }
+});
+
+/* ввод: не перерисовываем на каждый символ там, где важен фокус */
+
+document.addEventListener('input', ev => {
+  const el = ev.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'pickq') { state.modal.q = el.value; repaintPicker(); }
+  if (act === 'pickqty') state.modal.qty = el.value;
+  if (act === 'field') state.modal.draft[el.dataset.v] = el.value;
+  if (act === 'q') { state.q = el.value; repaintMain(); }
+});
+
+document.addEventListener('change', ev => {
+  const el = ev.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act, o = state.openOrder ? db.orders.find(x => x.id === state.openOrder) : null;
+
+  if (act === 'qty') {
+    const it = o.items.find(i => i.id === el.dataset.v);
+    const field = el.dataset.field;
+    it[field] = el.value === '' ? (field === 'fact' ? null : 0) : Number(el.value);
+    touch(o); commit();
+  }
+  if (act === 'shipdate') { o.date = el.value; touch(o); commit(); }
+  if (act === 'dateinput') { state.date = el.value; render(); }
+  if (act === 'expdate') { state.exportDate = el.value; state.exportPreview = ''; render(); }
+  if (act === 'mf') { state.mf = el.value; render(); }
+  if (act === 'pickmf') { state.modal.mf = el.value; render(); }
+});
+
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && state.modal) { state.modal = null; render(); return; }
+  if (ev.key === 'Enter' && state.modal && state.modal.kind === 'picker' && state.modal.chosen) {
+    document.querySelector('[data-act="addpick"]').click();
+  }
+});
+
+document.addEventListener('change', ev => {
+  if (ev.target.id !== 'restoreInput') return;
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      const data = parsed && parsed.data ? parsed.data : parsed;
+      if (!data || !Array.isArray(data.catalog) || !Array.isArray(data.users) || !Array.isArray(data.orders)) {
+        toast('Это не файл базы DeliOrd'); return;
+      }
+      state.modal = { kind:'restore', data: migrate(data), name: file.name };
+      render();
+    } catch (e) { toast('Файл повреждён и не читается'); }
+  };
+  reader.readAsText(file);
+});
+
+/* частичная перерисовка, чтобы не терять курсор в полях поиска */
+
+function repaintPicker() {
+  const modal = document.querySelector('.modal');
+  if (!modal) return;
+  const input = document.getElementById('pickSearch');
+  const pos = input ? input.selectionStart : null;
+  modal.innerHTML = pickerHtml();
+  const again = document.getElementById('pickSearch');
+  if (again) { again.focus(); if (pos !== null) again.setSelectionRange(pos, pos); }
+}
+
+function repaintMain() {
+  const main = document.querySelector('main .wrap');
+  if (!main) return;
+  const input = document.querySelector('[data-act="q"]');
+  const pos = input ? input.selectionStart : null;
+  main.innerHTML = refsScreen();
+  const again = document.querySelector('[data-act="q"]');
+  if (again) { again.focus(); if (pos !== null) again.setSelectionRange(pos, pos); }
+}
+
+/* ================================================================ старт === */
+
+load();
+render();
+</script>
+</body>
+</html>

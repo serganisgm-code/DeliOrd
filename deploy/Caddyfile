@@ -1,0 +1,13 @@
+deliord.tw1.ru {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	handle {
+		root * /opt/deliord/public
+		try_files {path} /index.html
+		file_server
+	}
+}
