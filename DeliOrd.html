@@ -571,21 +571,21 @@ function parseCatalogCsv(text) {
     const code = (r[idx.code] || '').trim();
     if (!name || !code) return { status: 'error', line, message: 'нет наименования или кода' };
 
-    const man = idx.man >= 0 ? byName(db.manufacturers, r[idx.man]) : null;
+    const manName = idx.man >= 0 ? (r[idx.man] || '').trim() : '';
     const unit = idx.unit >= 0 ? byName(db.units, r[idx.unit]) : null;
     const type = idx.type >= 0 ? byName(db.types, r[idx.type]) : null;
-    if (!man) return { status: 'error', line, message: 'производитель «' + (r[idx.man] || '') + '» не найден в справочнике' };
+    if (!manName) return { status: 'error', line, message: 'не указан производитель' };
     if (!unit) return { status: 'error', line, message: 'единица «' + (r[idx.unit] || '') + '» не найдена в справочнике' };
     if (!type) return { status: 'error', line, message: 'тип «' + (r[idx.type] || '') + '» не найден в справочнике' };
 
+    const man = byName(db.manufacturers, manName);
     const weight = idx.weight >= 0 ? (Number(String(r[idx.weight]).replace(',', '.')) || 0) : 0;
     const article = idx.article >= 0 ? (r[idx.article] || '').trim() : '';
     const existing = db.catalog.find(p => p.code === code);
+    const data = { name, code, article, weight, unitId: unit.id, typeId: type.id };
+    if (man) data.manufacturerId = man.id; else data.newManufacturerName = manName;
 
-    return {
-      status: existing ? 'update' : 'new', line, existingId: existing ? existing.id : null,
-      data: { name, code, article, weight, unitId: unit.id, typeId: type.id, manufacturerId: man.id }
-    };
+    return { status: existing ? 'update' : 'new', line, existingId: existing ? existing.id : null, data };
   });
 }
 
@@ -607,7 +607,7 @@ function catalogBook() {
       '<button class="btn mini danger" data-act="delprod" data-v="' + p.id + '">×</button></td></tr>').join('');
 
   return '<div class="row"><h2 class="page">Справочник продукции</h2>' +
-    '<button class="btn spacer" data-act="importcatalog" title="CSV: Наименование;Ед;Вес;Производитель;Тип;Артикул;Код — производитель, ед. измерения и тип должны совпадать со справочником">Импорт</button>' +
+    '<button class="btn spacer" data-act="importcatalog" title="CSV: Наименование;Ед;Вес;Производитель;Тип;Артикул;Код — ед. измерения и тип должны совпадать со справочником, производитель при отсутствии будет добавлен">Импорт</button>' +
     '<button class="btn primary" data-act="newprod">+ Добавить</button>' +
     '<input type="file" id="importCatalogInput" accept=".csv,text/csv" style="display:none"></div>' +
     '<div class="row" style="margin:10px 0">' +
@@ -777,6 +777,8 @@ function modalHtml() {
     const bad = m.items.filter(x => x.status === 'error');
     const news = m.items.filter(x => x.status === 'new').length;
     const upd = m.items.filter(x => x.status === 'update').length;
+    const newMans = [...new Map(ok.filter(x => x.data.newManufacturerName)
+      .map(x => [x.data.newManufacturerName.toLowerCase(), x.data.newManufacturerName])).values()];
     return box('<div class="head"><h3>Импорт продукции из файла</h3></div>' +
       '<div class="body"><p class="hint">Файл: ' + esc(m.name) + '</p>' +
       '<div class="grid g3">' +
@@ -784,6 +786,8 @@ function modalHtml() {
         '<div class="stat"><b>' + upd + '</b>обновится по коду</div>' +
         '<div class="stat"><b' + (bad.length ? ' style="color:#b91c1c"' : '') + '>' + bad.length + '</b>с ошибками</div>' +
       '</div>' +
+      (newMans.length ? '<p class="hint" style="margin-top:12px">Будут добавлены в справочник производителей: ' +
+        newMans.map(esc).join(', ') + '</p>' : '') +
       (bad.length ? '<div class="warn" style="margin-top:12px">' +
         bad.slice(0, 10).map(x => 'Строка ' + x.line + ': ' + esc(x.message)).join('<br>') +
         (bad.length > 10 ? '<br>… и ещё ' + (bad.length - 10) : '') + '</div>' : '') +
@@ -1118,6 +1122,20 @@ document.addEventListener('click', ev => {
     case 'importcatalog': document.getElementById('importCatalogInput').click(); return;
     case 'applyimport': {
       const items = state.modal.items.filter(x => x.status !== 'error');
+      const manIds = {};
+      items.forEach(x => {
+        const newName = x.data.newManufacturerName;
+        if (!newName) return;
+        const key = newName.toLowerCase();
+        if (!manIds[key]) {
+          const existing = db.manufacturers.find(m => m.name.toLowerCase() === key);
+          const man = existing || { id: uid(), name: newName, inn: '', region: '', note: '' };
+          if (!existing) db.manufacturers.push(man);
+          manIds[key] = man.id;
+        }
+        x.data.manufacturerId = manIds[key];
+        delete x.data.newManufacturerName;
+      });
       items.forEach(x => {
         if (x.status === 'update') Object.assign(prod(x.existingId), x.data);
         else db.catalog.push(Object.assign({ id: uid() }, x.data));
