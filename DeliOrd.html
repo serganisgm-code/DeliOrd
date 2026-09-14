@@ -533,6 +533,62 @@ function refsScreen() {
   return nav + body;
 }
 
+function parseCsv(text) {
+  const clean = text.replace(/^﻿/, '');
+  const firstLine = clean.split(/\r\n|\n/, 1)[0] || '';
+  const delim = firstLine.split(';').length > firstLine.split(',').length ? ';' : ',';
+  return clean.split(/\r\n|\n/).filter(l => l.length).map(line => {
+    const out = []; let cur = '', inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (inQ) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; } else cur += c; }
+      else if (c === '"') inQ = true;
+      else if (c === delim) { out.push(cur); cur = ''; }
+      else cur += c;
+    }
+    out.push(cur);
+    return out.map(s => s.trim());
+  });
+}
+
+function parseCatalogCsv(text) {
+  const rows = parseCsv(text);
+  if (!rows.length) return [];
+  const header = rows[0].map(h => h.toLowerCase());
+  const col = key => header.findIndex(h => h.includes(key));
+  const idx = { name: col('наимен'), unit: col('ед'), weight: col('вес'),
+    man: col('произв'), type: col('тип'), article: col('артикул'), code: col('код') };
+  if (idx.name < 0 || idx.code < 0) return [];
+
+  const byName = (list, v) => {
+    const n = (v || '').trim().toLowerCase();
+    return n ? list.find(x => x.name.toLowerCase() === n) : null;
+  };
+
+  return rows.slice(1).filter(r => r.some(c => c !== '')).map((r, i) => {
+    const line = i + 2;
+    const name = (r[idx.name] || '').trim();
+    const code = (r[idx.code] || '').trim();
+    if (!name || !code) return { status: 'error', line, message: 'нет наименования или кода' };
+
+    const man = idx.man >= 0 ? byName(db.manufacturers, r[idx.man]) : null;
+    const unit = idx.unit >= 0 ? byName(db.units, r[idx.unit]) : null;
+    const type = idx.type >= 0 ? byName(db.types, r[idx.type]) : null;
+    if (!man) return { status: 'error', line, message: 'производитель «' + (r[idx.man] || '') + '» не найден в справочнике' };
+    if (!unit) return { status: 'error', line, message: 'единица «' + (r[idx.unit] || '') + '» не найдена в справочнике' };
+    if (!type) return { status: 'error', line, message: 'тип «' + (r[idx.type] || '') + '» не найден в справочнике' };
+
+    const weight = idx.weight >= 0 ? (Number(String(r[idx.weight]).replace(',', '.')) || 0) : 0;
+    const article = idx.article >= 0 ? (r[idx.article] || '').trim() : '';
+    const existing = db.catalog.find(p => p.code === code);
+
+    return {
+      status: existing ? 'update' : 'new', line, existingId: existing ? existing.id : null,
+      data: { name, code, article, weight, unitId: unit.id, typeId: type.id, manufacturerId: man.id }
+    };
+  });
+}
+
 function catalogBook() {
   const q = (state.q || '').toLowerCase();
   const list = db.catalog
@@ -551,7 +607,9 @@ function catalogBook() {
       '<button class="btn mini danger" data-act="delprod" data-v="' + p.id + '">×</button></td></tr>').join('');
 
   return '<div class="row"><h2 class="page">Справочник продукции</h2>' +
-    '<button class="btn primary spacer" data-act="newprod">+ Добавить</button></div>' +
+    '<button class="btn spacer" data-act="importcatalog" title="CSV: Наименование;Ед;Вес;Производитель;Тип;Артикул;Код — производитель, ед. измерения и тип должны совпадать со справочником">Импорт</button>' +
+    '<button class="btn primary" data-act="newprod">+ Добавить</button>' +
+    '<input type="file" id="importCatalogInput" accept=".csv,text/csv" style="display:none"></div>' +
     '<div class="row" style="margin:10px 0">' +
       '<input type="text" placeholder="Поиск по справочнику" value="' + esc(state.q || '') + '" data-act="q" style="max-width:280px">' +
       '<select style="width:auto" data-act="mf">' + opts + '</select>' +
@@ -712,6 +770,26 @@ function modalHtml() {
       '<button class="btn" data-act="downloaddump">Скачать ' + esc(m.filename) + '</button>' +
       '<button class="btn" data-act="closemodal">Закрыть</button>' +
       '<span class="meta">' + (m.text.length / 1024).toFixed(1) + ' КБ</span></div>');
+  }
+
+  if (m.kind === 'importcatalog') {
+    const ok = m.items.filter(x => x.status !== 'error');
+    const bad = m.items.filter(x => x.status === 'error');
+    const news = m.items.filter(x => x.status === 'new').length;
+    const upd = m.items.filter(x => x.status === 'update').length;
+    return box('<div class="head"><h3>Импорт продукции из файла</h3></div>' +
+      '<div class="body"><p class="hint">Файл: ' + esc(m.name) + '</p>' +
+      '<div class="grid g3">' +
+        '<div class="stat"><b>' + news + '</b>новых позиций</div>' +
+        '<div class="stat"><b>' + upd + '</b>обновится по коду</div>' +
+        '<div class="stat"><b' + (bad.length ? ' style="color:#b91c1c"' : '') + '>' + bad.length + '</b>с ошибками</div>' +
+      '</div>' +
+      (bad.length ? '<div class="warn" style="margin-top:12px">' +
+        bad.slice(0, 10).map(x => 'Строка ' + x.line + ': ' + esc(x.message)).join('<br>') +
+        (bad.length > 10 ? '<br>… и ещё ' + (bad.length - 10) : '') + '</div>' : '') +
+      '</div>' +
+      '<div class="foot"><button class="btn primary" data-act="applyimport"' + (ok.length ? '' : ' disabled') + '>Импортировать ' + ok.length + '</button>' +
+      '<button class="btn" data-act="closemodal">Отмена</button></div>');
   }
 
   if (m.kind === 'restore') {
@@ -1037,6 +1115,17 @@ document.addEventListener('click', ev => {
       if (!byId(db.users, state.userId).id) state.userId = null;
       toast('База восстановлена'); commit(); return;
     }
+    case 'importcatalog': document.getElementById('importCatalogInput').click(); return;
+    case 'applyimport': {
+      const items = state.modal.items.filter(x => x.status !== 'error');
+      items.forEach(x => {
+        if (x.status === 'update') Object.assign(prod(x.existingId), x.data);
+        else db.catalog.push(Object.assign({ id: uid() }, x.data));
+      });
+      state.modal = null;
+      toast('Импортировано позиций: ' + items.length);
+      commit(); return;
+    }
     case 'clearexported': {
       const before = db.orders.length;
       db.orders = db.orders.filter(x => x.status !== 'exported');
@@ -1099,6 +1188,23 @@ document.addEventListener('change', ev => {
         toast('Это не файл базы DeliOrd'); return;
       }
       state.modal = { kind:'restore', data: migrate(data), name: file.name };
+      render();
+    } catch (e) { toast('Файл повреждён и не читается'); }
+  };
+  reader.readAsText(file);
+});
+
+document.addEventListener('change', ev => {
+  if (ev.target.id !== 'importCatalogInput') return;
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const items = parseCatalogCsv(reader.result);
+      if (!items.length) { toast('Не найдены колонки «Наименование» и «Код», или файл пуст'); return; }
+      state.modal = { kind: 'importcatalog', items, name: file.name };
       render();
     } catch (e) { toast('Файл повреждён и не читается'); }
   };
