@@ -573,6 +573,40 @@ function parseCatalogCsv(text) {
   });
 }
 
+function parseUsersCsv(text) {
+  const rows = parseCsv(text);
+  if (!rows.length) return [];
+  const header = rows[0].map(h => h.toLowerCase());
+  const col = key => header.findIndex(h => h.includes(key));
+  const idxOrg = col('партнер') >= 0 ? col('партнер') : col('организац');
+  if (idxOrg < 0) return [{ status: 'error', line: 1,
+    message: 'Не найдена колонка «Партнер». Колонки в файле: ' + rows[0].join(' / ') }];
+
+  const idxName = col('фио');
+  const idxInn = col('инн');
+  const idxAddress = col('адрес');
+  const idxContractNum = col('номер');
+  const idxContract = header.findIndex((h, i) => h.includes('договор') && i !== idxContractNum);
+
+  return rows.slice(1).filter(r => r.some(c => c !== '')).map((r, i) => {
+    const line = i + 2;
+    const org = (r[idxOrg] || '').trim();
+    if (!org) return { status: 'error', line, message: 'не указан партнёр (организация)' };
+
+    const name = idxName >= 0 ? (r[idxName] || '').trim() : '';
+    const inn = idxInn >= 0 ? (r[idxInn] || '').trim() : '';
+    const address = idxAddress >= 0 ? (r[idxAddress] || '').trim() : '';
+    const contract = idxContract >= 0 ? (r[idxContract] || '').trim() : '';
+    const contractNumber = idxContractNum >= 0 ? (r[idxContractNum] || '').trim() : '';
+    const existing = inn ? db.users.find(u => u.role === 'customer' && u.inn && u.inn === inn) : null;
+
+    return {
+      status: existing ? 'update' : 'new', line, existingId: existing ? existing.id : null,
+      data: { name: name || org, role: 'customer', org, inn, address, contract, contractNumber }
+    };
+  });
+}
+
 function catalogBook() {
   const q = (state.q || '').toLowerCase();
   const list = db.catalog
@@ -636,13 +670,17 @@ function usersBook() {
     const list = db.users.filter(u => u.role === r)
       .sort((a, b) => (a.org || a.name).localeCompare(b.org || b.name, 'ru'));
     const rows = list.length ? list.map(u => {
-      const may = isAdmin || u.role !== 'admin';
+      const mayEdit = isAdmin || u.role !== 'admin';
+      const contractLine = (u.contract || u.contractNumber)
+        ? '<div class="meta">' + [u.contract, u.contractNumber ? 'номер договора ' + u.contractNumber : '']
+            .filter(Boolean).map(esc).join(' · ') + '</div>'
+        : '';
       return '<div class="item"><div class="grow"><div class="name">' + esc(u.org || u.name) + '</div>' +
         (u.role === 'customer'
-          ? '<div class="meta">' + esc(u.name) + ' · ИНН ' + esc(u.inn || '—') + ' · ' + esc(u.address || 'адрес не указан') + '</div>'
+          ? '<div class="meta">' + esc(u.name) + ' · ИНН ' + esc(u.inn || '—') + ' · ' + esc(u.address || 'адрес не указан') + '</div>' + contractLine
           : '') + '</div>' +
-        (may ? '<button class="btn mini" data-act="edituser" data-v="' + u.id + '">правка</button> ' +
-               '<button class="btn mini danger" data-act="deluser" data-v="' + u.id + '">×</button>' : '') +
+        (mayEdit ? '<button class="btn mini" data-act="edituser" data-v="' + u.id + '">правка</button> ' : '') +
+        (isAdmin ? '<button class="btn mini danger" data-act="deluser" data-v="' + u.id + '">×</button>' : '') +
         '</div>';
     }).join('') : '<div class="item meta">Нет пользователей с этой ролью.</div>';
     return '<div class="meta" style="margin:14px 0 4px">' + ROLES[r] + ' · ' + list.length + '</div>' +
@@ -650,7 +688,9 @@ function usersBook() {
   }).join('');
 
   return '<div class="row"><h2 class="page">Пользователи</h2>' +
-    '<button class="btn primary spacer" data-act="newuser">+ Добавить</button></div>' +
+    '<button class="btn spacer" data-act="importusers" title="CSV: Партнер;ФИО;ИНН;Адрес;Договор с контрагентом;Номер договора — организация берётся из колонки «Партнер», импортированные получают роль «Заказчик», повтор по ИНН обновляет запись">Импорт</button>' +
+    '<button class="btn primary" data-act="newuser">+ Добавить</button>' +
+    '<input type="file" id="importUsersInput" accept=".csv,text/csv" style="display:none"></div>' +
     '<p class="hint">Реквизиты заказчика подставляются в его заявки и в файл выгрузки.</p>' + groups;
 }
 
@@ -796,6 +836,26 @@ function modalHtml() {
       '<button class="btn" data-act="closemodal">Отмена</button></div>');
   }
 
+  if (m.kind === 'importusers') {
+    const ok = m.items.filter(x => x.status !== 'error');
+    const bad = m.items.filter(x => x.status === 'error');
+    const news = m.items.filter(x => x.status === 'new').length;
+    const upd = m.items.filter(x => x.status === 'update').length;
+    return box('<div class="head"><h3>Импорт заказчиков из файла</h3></div>' +
+      '<div class="body"><p class="hint">Файл: ' + esc(m.name) + '. Роль импортированных — «Заказчик».</p>' +
+      '<div class="grid g3">' +
+        '<div class="stat"><b>' + news + '</b>новых</div>' +
+        '<div class="stat"><b>' + upd + '</b>обновится по ИНН</div>' +
+        '<div class="stat"><b' + (bad.length ? ' style="color:#b91c1c"' : '') + '>' + bad.length + '</b>с ошибками</div>' +
+      '</div>' +
+      (bad.length ? '<div class="warn" style="margin-top:12px">' +
+        bad.slice(0, 10).map(x => 'Строка ' + x.line + ': ' + esc(x.message)).join('<br>') +
+        (bad.length > 10 ? '<br>… и ещё ' + (bad.length - 10) : '') + '</div>' : '') +
+      '</div>' +
+      '<div class="foot"><button class="btn primary" data-act="applyimportusers"' + (ok.length ? '' : ' disabled') + '>Импортировать ' + ok.length + '</button>' +
+      '<button class="btn" data-act="closemodal">Отмена</button></div>');
+  }
+
   if (m.kind === 'restore') {
     const d = m.data;
     return box('<div class="head"><h3>Восстановить базу из файла?</h3></div>' +
@@ -937,10 +997,11 @@ function userForm(u) {
     .map(r => ({ id: r, name: ROLES[r] }));
   openForm({
     title: u ? 'Изменить пользователя' : 'Новый пользователь',
-    draft: Object.assign({ name:'', role:'customer', org:'', inn:'', address:'' }, u || {}),
+    draft: Object.assign({ name:'', role:'customer', org:'', inn:'', address:'', contract:'', contractNumber:'' }, u || {}),
     fields: [ { k:'name', label:'ФИО' }, { k:'role', label:'Роль', type:'select', options: roleOpts },
               { k:'org', label:'Организация (для заказчика)' }, { k:'inn', label:'ИНН' },
-              { k:'address', label:'Адрес доставки' } ],
+              { k:'address', label:'Адрес доставки' },
+              { k:'contract', label:'Договор с контрагентом' }, { k:'contractNumber', label:'Номер договора' } ],
     save: d => {
       if (!d.name.trim()) return 'Укажите ФИО';
       if (!d.role) return 'Укажите роль';
@@ -1072,6 +1133,7 @@ document.addEventListener('click', ev => {
     case 'newuser': userForm(null); return;
     case 'edituser': userForm(byId(db.users, v)); return;
     case 'deluser': {
+      if (!isRole('admin')) { toast('Удаление пользователей доступно только администратору'); return; }
       if (db.orders.some(x => x.customerId === v)) { toast('Нельзя удалить: по пользователю есть заявки'); return; }
       if (v === state.userId) { toast('Нельзя удалить самого себя'); return; }
       if (!confirm('Удалить пользователя?')) return;
@@ -1150,6 +1212,17 @@ document.addEventListener('click', ev => {
       });
       state.modal = null;
       toast('Импортировано позиций: ' + items.length);
+      commit(); return;
+    }
+    case 'importusers': document.getElementById('importUsersInput').click(); return;
+    case 'applyimportusers': {
+      const items = state.modal.items.filter(x => x.status !== 'error');
+      items.forEach(x => {
+        if (x.status === 'update') Object.assign(byId(db.users, x.existingId), x.data);
+        else db.users.push(Object.assign({ id: uid() }, x.data));
+      });
+      state.modal = null;
+      toast('Импортировано заказчиков: ' + items.length);
       commit(); return;
     }
     case 'clearexported': {
@@ -1231,6 +1304,23 @@ document.addEventListener('change', ev => {
       const items = parseCatalogCsv(reader.result);
       if (!items.length) { toast('Не найдены колонки «Номенклатура» и «Код для поиска», или файл пуст'); return; }
       state.modal = { kind: 'importcatalog', items, name: file.name };
+      render();
+    } catch (e) { toast('Файл повреждён и не читается'); }
+  };
+  reader.readAsText(file);
+});
+
+document.addEventListener('change', ev => {
+  if (ev.target.id !== 'importUsersInput') return;
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const items = parseUsersCsv(reader.result);
+      if (!items.length) { toast('Не найдена колонка «Партнер», или файл пуст'); return; }
+      state.modal = { kind: 'importusers', items, name: file.name };
       render();
     } catch (e) { toast('Файл повреждён и не читается'); }
   };
