@@ -61,6 +61,7 @@
 
   .badge { display: inline-block; border-radius: 4px; padding: 1px 8px; font-size: 12px; font-weight: 600; }
   .st-draft{background:#e7e5e4;color:#44403c} .st-submitted{background:#e0f2fe;color:#075985}
+  .st-confirmed{background:#cffafe;color:#155e75}
   .st-picking{background:#fef3c7;color:#92400e} .st-picked{background:#e0e7ff;color:#3730a3}
   .st-approved{background:#d1fae5;color:#065f46} .st-exported{background:var(--accent);color:#fff}
   .st-rejected{background:#fee2e2;color:#991b1b}
@@ -118,6 +119,7 @@ const KEY = 'deliord_db_v1';
 const STATUS = {
   draft:     'Черновик',
   submitted: 'Отправлена',
+  confirmed: 'Подтверждена',
   picking:   'В подборе',
   picked:    'Подобрана',
   approved:  'Проверена',
@@ -409,7 +411,7 @@ function orderPerms(o) {
     admin: admin,
     header: admin || (u.role === 'customer' && o.customerId === u.id && o.status === 'draft'),
     ordered: admin || (u.role === 'customer' && o.customerId === u.id && o.status === 'draft'),
-    fact: admin || (u.role === 'warehouse' && ['submitted','picking','rejected'].includes(o.status))
+    fact: admin || (u.role === 'warehouse' && ['picking','rejected'].includes(o.status))
   };
 }
 
@@ -451,7 +453,7 @@ function orderScreen() {
     acts.push(btn('primary','submit','Отправить на склад', !o.items.length));
   if (isRole('customer','admin') && o.status === 'submitted')
     acts.push(btn('','withdraw','Отозвать'));
-  if (isRole('warehouse','admin') && o.status === 'submitted')
+  if (isRole('warehouse','admin') && ['submitted','confirmed'].includes(o.status))
     acts.push(btn('dark','take','Взять в подбор'));
   if (isRole('warehouse','admin') && ['picking','rejected'].includes(o.status)) {
     acts.push(btn('','factall','Факт = заказ'));
@@ -726,7 +728,7 @@ function exportScreen() {
   const d = state.exportDate;
   const all = db.orders.filter(o => o.date === d);
   const ready = all.filter(o => o.status === 'approved');
-  const waiting = all.filter(o => ['submitted','picking','picked','rejected'].includes(o.status));
+  const waiting = all.filter(o => ['submitted','confirmed','picking','picked','rejected'].includes(o.status));
   const done = all.filter(o => o.status === 'exported');
   const submitted = all.filter(o => o.status === 'submitted');
 
@@ -734,7 +736,7 @@ function exportScreen() {
     '<div class="row"><label class="f"><span>Дата отгрузки</span>' +
       '<input type="date" value="' + d + '" data-act="expdate" style="width:auto"></label></div>' +
 
-    '<div style="margin-top:20px"><b style="font-size:17px">В 1С УТ</b></div>' +
+    '<div style="margin-top:20px"><b style="font-size:17px">Выгрузка в «Реализация товаров и услуг»</b></div>' +
     '<p class="hint" style="margin-top:6px">В файл попадают только проверенные заявки на выбранную дату. Количество берётся из колонки «Факт». ' +
     'После выгрузки заявки получают статус «Выгружена».</p>' +
     '<div class="card pad">' +
@@ -751,9 +753,9 @@ function exportScreen() {
       (state.exportPreview ? '<pre class="dump" style="margin-top:12px">' + esc(state.exportPreview) + '</pre>' : '') +
     '</div>' +
 
-    '<div style="margin-top:20px"><b style="font-size:17px">Заявки со статусом «Отправлена»</b></div>' +
-    '<p class="hint" style="margin-top:6px">Выгружает заявки на выбранную дату, которые заказчик отправил на склад, но ещё не подобраны. ' +
-    'Количество берётся из колонки «Заказано». Статус заявок не меняется.</p>' +
+    '<div style="margin-top:20px"><b style="font-size:17px">Выгрузка в «Заказ клиента» 1С УТ</b></div>' +
+    '<p class="hint" style="margin-top:6px">Выгружает заявки на выбранную дату со статусом «Отправлена». ' +
+    'Количество берётся из колонки «Заказано». После выгрузки статус заявок меняется с «Отправлена» на «Подтверждена».</p>' +
     '<div class="card pad">' +
       '<div class="row">' +
         '<button class="btn primary" data-act="dopick"' + (submitted.length ? '' : ' disabled') + '>Выгрузить файл</button>' +
@@ -1163,8 +1165,9 @@ document.addEventListener('click', ev => {
       const d = state.exportDate;
       const list = db.orders.filter(x => x.date === d && x.status === 'submitted');
       if (!list.length) { toast('На эту дату нет отправленных заявок'); return; }
-      downloadText(exportCsv(d, 'submitted', exportQtyOrdered), 'DeliOrd_Otpravlena_' + d + '.csv', 'text/csv', true);
-      return;
+      downloadText(exportCsv(d, 'submitted', exportQtyOrdered), 'DeliOrd_ZakazKlienta_' + d + '.csv', 'text/csv', true);
+      list.forEach(x => { x.status = 'confirmed'; touch(x); });
+      commit(); return;
     }
 
     /* --- сервис --- */
