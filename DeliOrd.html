@@ -237,7 +237,8 @@ let state = {
   date: '',
   modal: null,
   exportDate: new Date().toISOString().slice(0, 10),
-  exportPreview: ''
+  exportPreview: '',
+  pickPreview: ''
 };
 let toastTimer = null;
 
@@ -655,13 +656,13 @@ function usersBook() {
 
 /* ============================================================ выгрузка ==== */
 
-function exportRows(date) {
+function exportRows(date, status, qtyOf) {
   const out = [];
-  db.orders.filter(o => o.date === date && o.status === 'approved').forEach(o => {
+  db.orders.filter(o => o.date === date && o.status === status).forEach(o => {
     const c = customerOf(o);
     o.items.forEach(it => {
       const p = prod(it.productId), m = byId(db.manufacturers, p.manufacturerId);
-      const qty = num(it.fact === null ? it.ordered : it.fact);
+      const qty = num(qtyOf(it));
       out.push([fmtDate(o.date), fmtDT(o.updatedAt), o.number, c.org, c.inn, c.address,
         p.code, p.article, p.name, m.name || '', m.inn || '', unitName(p),
         qty.toFixed(3).replace('.', ',')]);
@@ -670,13 +671,16 @@ function exportRows(date) {
   return out;
 }
 
-function exportCsv(date) {
+function exportCsv(date, status, qtyOf) {
   const head = ['Дата','ИзмененаЗаявка','НомерЗаявки','Контрагент','ИНН','АдресДоставки','Код','Артикул',
     'Номенклатура','Производитель','ИННПроизводителя','ЕдИзм','Количество'];
-  return [head].concat(exportRows(date))
+  return [head].concat(exportRows(date, status, qtyOf))
     .map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(';'))
     .join('\r\n');
 }
+
+const exportQtyUT = it => it.fact === null ? it.ordered : it.fact;
+const exportQtyOrdered = it => it.ordered;
 
 function exportScreen() {
   const d = state.exportDate;
@@ -684,13 +688,17 @@ function exportScreen() {
   const ready = all.filter(o => o.status === 'approved');
   const waiting = all.filter(o => ['submitted','picking','picked','rejected'].includes(o.status));
   const done = all.filter(o => o.status === 'exported');
+  const submitted = all.filter(o => o.status === 'submitted');
 
-  return '<h2 class="page">Выгрузка в 1С УТ</h2>' +
-    '<p class="hint">В файл попадают только проверенные заявки на выбранную дату. Количество берётся из колонки «Факт». ' +
+  return '<h2 class="page">Выгрузка</h2>' +
+    '<div class="row"><label class="f"><span>Дата отгрузки</span>' +
+      '<input type="date" value="' + d + '" data-act="expdate" style="width:auto"></label></div>' +
+
+    '<div style="margin-top:20px"><b style="font-size:17px">В 1С УТ</b></div>' +
+    '<p class="hint" style="margin-top:6px">В файл попадают только проверенные заявки на выбранную дату. Количество берётся из колонки «Факт». ' +
     'После выгрузки заявки получают статус «Выгружена».</p>' +
     '<div class="card pad">' +
-      '<div class="row"><label class="f"><span>Дата отгрузки</span>' +
-        '<input type="date" value="' + d + '" data-act="expdate" style="width:auto"></label>' +
+      '<div class="row">' +
         '<button class="btn primary" data-act="doexport">Выгрузить файл</button>' +
         '<button class="btn" data-act="showexport">Показать содержимое</button></div>' +
       '<div class="grid g3" style="margin-top:14px">' +
@@ -701,6 +709,17 @@ function exportScreen() {
       (waiting.length ? '<div class="warn" style="margin-top:12px">Не попадут в файл: ' +
         waiting.map(o => o.number + ' (' + STATUS[o.status].toLowerCase() + ')').join(', ') + '</div>' : '') +
       (state.exportPreview ? '<pre class="dump" style="margin-top:12px">' + esc(state.exportPreview) + '</pre>' : '') +
+    '</div>' +
+
+    '<div style="margin-top:20px"><b style="font-size:17px">Заявки со статусом «Отправлена»</b></div>' +
+    '<p class="hint" style="margin-top:6px">Выгружает заявки на выбранную дату, которые заказчик отправил на склад, но ещё не подобраны. ' +
+    'Количество берётся из колонки «Заказано». Статус заявок не меняется.</p>' +
+    '<div class="card pad">' +
+      '<div class="row">' +
+        '<button class="btn primary" data-act="dopick"' + (submitted.length ? '' : ' disabled') + '>Выгрузить файл</button>' +
+        '<button class="btn" data-act="showpick"' + (submitted.length ? '' : ' disabled') + '>Показать содержимое</button>' +
+        '<span class="meta spacer">' + submitted.length + ' заявок на эту дату</span></div>' +
+      (state.pickPreview ? '<pre class="dump" style="margin-top:12px">' + esc(state.pickPreview) + '</pre>' : '') +
     '</div>';
 }
 
@@ -1066,14 +1085,24 @@ document.addEventListener('click', ev => {
     }
 
     /* --- выгрузка --- */
-    case 'showexport': state.exportPreview = exportCsv(state.exportDate) || 'Нет данных'; render(); return;
+    case 'showexport':
+      state.exportPreview = exportCsv(state.exportDate, 'approved', exportQtyUT) || 'Нет данных'; render(); return;
     case 'doexport': {
       const d = state.exportDate;
       const ready = db.orders.filter(x => x.date === d && x.status === 'approved');
       if (!ready.length) { toast('На эту дату нет проверенных заявок'); return; }
-      downloadText(exportCsv(d), 'DeliOrd_UT_' + d + '.csv', 'text/csv', true);
+      downloadText(exportCsv(d, 'approved', exportQtyUT), 'DeliOrd_UT_' + d + '.csv', 'text/csv', true);
       ready.forEach(x => { x.status = 'exported'; touch(x); });
       commit(); return;
+    }
+    case 'showpick':
+      state.pickPreview = exportCsv(state.exportDate, 'submitted', exportQtyOrdered) || 'Нет данных'; render(); return;
+    case 'dopick': {
+      const d = state.exportDate;
+      const list = db.orders.filter(x => x.date === d && x.status === 'submitted');
+      if (!list.length) { toast('На эту дату нет отправленных заявок'); return; }
+      downloadText(exportCsv(d, 'submitted', exportQtyOrdered), 'DeliOrd_Otpravlena_' + d + '.csv', 'text/csv', true);
+      return;
     }
 
     /* --- сервис --- */
@@ -1159,7 +1188,7 @@ document.addEventListener('change', ev => {
   }
   if (act === 'shipdate') { o.date = el.value; touch(o); commit(); }
   if (act === 'dateinput') { state.date = el.value; render(); }
-  if (act === 'expdate') { state.exportDate = el.value; state.exportPreview = ''; render(); }
+  if (act === 'expdate') { state.exportDate = el.value; state.exportPreview = ''; state.pickPreview = ''; render(); }
   if (act === 'mf') { state.mf = el.value; render(); }
   if (act === 'pickmf') { state.modal.mf = el.value; render(); }
 });
