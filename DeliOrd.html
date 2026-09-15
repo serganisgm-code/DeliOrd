@@ -390,7 +390,9 @@ function ordersScreen() {
         '<div class="name" style="margin-top:3px">' + esc(c.org || c.name) + '</div>' +
         '<div class="meta">Позиций: ' + o.items.length + '</div>' +
         '<div class="meta">Изменена ' + fmtDT(o.updatedAt) + '</div>' +
-      '</div></div>';
+      '</div>' +
+      (isRole('admin') ? '<button class="btn mini danger" data-act="delorderlist" data-v="' + o.id + '" title="Удалить заявку">×</button>' : '') +
+      '</div>';
   }).join('') : '';
 
   return '<div class="row"><h2 class="page">Заявки на отгрузку</h2>' +
@@ -473,7 +475,11 @@ function orderScreen() {
   return '<button class="btn mini" data-act="back" style="margin-bottom:10px">← К списку заявок</button>' +
     '<div class="card"><div class="pad" style="border-bottom:1px solid var(--line)">' +
       '<div class="row"><span class="mono" style="font-size:18px">' + o.number + '</span>' +
-        '<span class="badge st-' + o.status + '">' + STATUS[o.status] + '</span></div>' +
+        (pm.admin
+          ? '<select data-act="setstatus" style="width:auto" class="badge st-' + o.status + '">' +
+              Object.keys(STATUS).map(s => '<option value="' + s + '"' + (s === o.status ? ' selected' : '') + '>' + STATUS[s] + '</option>').join('') +
+            '</select>'
+          : '<span class="badge st-' + o.status + '">' + STATUS[o.status] + '</span>') + '</div>' +
       '<div class="grid g3" style="margin-top:12px">' +
         '<label class="f"><span>Заказчик</span><div class="name" style="padding:6px 0">' + esc(c.org || c.name) + '</div></label>' +
         '<label class="f"><span>Дата отгрузки</span>' +
@@ -1130,6 +1136,10 @@ document.addEventListener('click', ev => {
     case 'delorder':
       if (!confirm('Удалить заявку без возможности восстановления?')) return;
       db.orders = db.orders.filter(x => x.id !== o.id); state.openOrder = null; commit(); return;
+    case 'delorderlist':
+      if (!isRole('admin')) { toast('Удаление заявок доступно только администратору'); return; }
+      if (!confirm('Удалить заявку без возможности восстановления?')) return;
+      db.orders = db.orders.filter(x => x.id !== v); commit(); return;
     case 'delitem': o.items = o.items.filter(i => i.id !== v); touch(o); commit(); return;
 
     /* --- подбор --- */
@@ -1315,6 +1325,10 @@ document.addEventListener('change', ev => {
   if (act === 'expdate') { state.exportDate = el.value; state.exportPreview = ''; state.pickPreview = ''; render(); }
   if (act === 'mf') { state.mf = el.value; render(); }
   if (act === 'pickmf') { state.modal.mf = el.value; render(); }
+  if (act === 'setstatus') {
+    if (!isRole('admin')) { toast('Смена статуса доступна только администратору'); return; }
+    o.status = el.value; touch(o); commit();
+  }
 });
 
 document.addEventListener('keydown', ev => {
