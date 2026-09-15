@@ -216,9 +216,7 @@ const manName  = p => byId(db.manufacturers, p.manufacturerId).name || '—';
 const customerOf = o => byId(db.users, o.customerId);
 
 function problems(o) {
-  const c = customerOf(o), list = [];
-  if (!c.inn) list.push('У заказчика не заполнен ИНН');
-  if (!c.address) list.push('У заказчика не указан адрес доставки');
+  const list = [];
   if (!o.date) list.push('Не указана дата отгрузки');
   if (!o.items.length) list.push('В заявке нет ни одной позиции');
   o.items.forEach(it => {
@@ -228,7 +226,7 @@ function problems(o) {
   return list;
 }
 
-const hasMissingFact = o => o.status === 'picked' && o.items.some(it => it.fact === null || it.fact === '');
+const hasMissingFact = o => o.status === 'picked' && o.items.some(it => !num(it.fact));
 
 /* ================================================= состояние и хранение === */
 
@@ -435,7 +433,7 @@ function orderScreen() {
   const items = o.items.length ? o.items.map(it => {
     const p = prod(it.productId);
     const diff = it.fact !== null && it.fact !== '' && num(it.fact) !== num(it.ordered);
-    const missing = o.status === 'picked' && (it.fact === null || it.fact === '');
+    const missing = o.status === 'picked' && !num(it.fact);
     return '<div style="padding:12px 0;border-top:1px solid #efedeb' + (missing ? ';background:#fef2f2' : '') + '">' +
       '<div class="row" style="align-items:flex-start">' +
         '<div class="grow"><div class="name">' + esc(p.name) + '</div>' +
@@ -448,7 +446,7 @@ function orderScreen() {
           '<input type="number" min="0" step="0.01" value="' + it.ordered + '" ' +
           (pm.ordered ? '' : 'disabled ') + 'data-act="qty" data-v="' + it.id + '" data-field="ordered"></label>' +
         '<label class="f"><span>Факт, ' + esc(unitName(p)) + '</span>' +
-          '<input type="number" min="0" step="0.01" class="' + (diff ? 'diff' : missing ? 'missing' : '') + '" placeholder="—" value="' +
+          '<input type="number" min="0" step="0.01" class="' + (missing ? 'missing' : diff ? 'diff' : '') + '" placeholder="—" value="' +
           (it.fact === null ? '' : it.fact) + '" ' + (pm.fact ? '' : 'disabled ') +
           'data-act="qty" data-v="' + it.id + '" data-field="fact"></label>' +
       '</div></div>';
@@ -483,8 +481,8 @@ function orderScreen() {
                      : '<div style="padding:6px 0">' + fmtDate(o.date) + '</div>') + '</label>' +
         '<label class="f"><span>Изменена</span><div style="padding:6px 0;color:var(--muted)">' + fmtDT(o.updatedAt) + '</div></label>' +
       '</div>' +
-      '<div class="note" style="margin-top:12px">ИНН ' + (c.inn ? esc(c.inn) : '<b style="color:#b91c1c">не заполнен</b>') +
-        '<br>Доставка: ' + (c.address ? esc(c.address) : '<b style="color:#b91c1c">адрес не указан</b>') + '</div>' +
+      '<div class="note" style="margin-top:12px">ИНН ' + esc(c.inn || '—') +
+        '<br>Доставка: ' + esc(c.address || '—') + '</div>' +
       (o.comment ? '<div class="warn" style="margin-top:10px"><b>Комментарий менеджера:</b> ' + esc(o.comment) + '</div>' : '') +
     '</div>' +
     '<div class="pad">' +
@@ -709,8 +707,9 @@ function exportRows(date, status, qtyOf) {
   db.orders.filter(o => o.date === date && o.status === status).forEach(o => {
     const c = customerOf(o);
     o.items.forEach(it => {
-      const p = prod(it.productId), m = byId(db.manufacturers, p.manufacturerId);
       const qty = num(qtyOf(it));
+      if (qty <= 0) return;
+      const p = prod(it.productId), m = byId(db.manufacturers, p.manufacturerId);
       out.push([fmtDate(o.date), fmtDT(o.updatedAt), o.number, c.org, c.inn, c.address,
         p.code, p.article, p.name, m.name || '', m.inn || '', unitName(p),
         qty.toFixed(3).replace('.', ',')]);
@@ -727,8 +726,21 @@ function exportCsv(date, status, qtyOf) {
     .join('\r\n');
 }
 
-const exportQtyUT = it => it.fact === null ? it.ordered : it.fact;
+const exportQtyUT = it => it.fact;
 const exportQtyOrdered = it => it.ordered;
+
+function ordersTable(list) {
+  if (!list.length) return '';
+  const rows = list.map(o => {
+    const c = customerOf(o);
+    return '<tr style="cursor:pointer" data-act="open" data-v="' + o.id + '">' +
+      '<td class="mono">' + o.number + '</td>' +
+      '<td>' + esc(c.org || c.name) + '</td>' +
+      '<td>' + o.items.length + '</td></tr>';
+  }).join('');
+  return '<div class="card scroll" style="margin-top:12px"><table><thead><tr>' +
+    '<th>№ заявки</th><th>Заказчик</th><th>Позиций</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
 
 function exportScreen() {
   const d = state.exportDate;
@@ -742,9 +754,21 @@ function exportScreen() {
     '<div class="row"><label class="f"><span>Дата отгрузки</span>' +
       '<input type="date" value="' + d + '" data-act="expdate" style="width:auto"></label></div>' +
 
+    '<div style="margin-top:20px"><b style="font-size:17px">Выгрузка в «Заказ клиента» 1С УТ</b></div>' +
+    '<p class="hint" style="margin-top:6px">Выгружает заявки на выбранную дату со статусом «Отправлена». ' +
+    'В файл попадает только номенклатура, где указано «Заказано». После выгрузки статус заявок меняется с «Отправлена» на «Подтверждена».</p>' +
+    '<div class="card pad">' +
+      '<div class="row">' +
+        '<button class="btn primary" data-act="dopick"' + (submitted.length ? '' : ' disabled') + '>Выгрузить файл</button>' +
+        '<button class="btn" data-act="showpick"' + (submitted.length ? '' : ' disabled') + '>Показать содержимое</button>' +
+        '<span class="meta spacer"><b>' + submitted.length + '</b> готовых заявок</span></div>' +
+      ordersTable(submitted) +
+      (state.pickPreview ? '<pre class="dump" style="margin-top:12px">' + esc(state.pickPreview) + '</pre>' : '') +
+    '</div>' +
+
     '<div style="margin-top:20px"><b style="font-size:17px">Выгрузка в «Реализация товаров и услуг»</b></div>' +
-    '<p class="hint" style="margin-top:6px">В файл попадают только проверенные заявки на выбранную дату. Количество берётся из колонки «Факт». ' +
-    'После выгрузки заявки получают статус «Выгружена».</p>' +
+    '<p class="hint" style="margin-top:6px">В файл попадают только проверенные заявки на выбранную дату, и только номенклатура, ' +
+    'где указан «Факт». После выгрузки заявки получают статус «Выгружена».</p>' +
     '<div class="card pad">' +
       '<div class="row">' +
         '<button class="btn primary" data-act="doexport">Выгрузить файл</button>' +
@@ -754,20 +778,10 @@ function exportScreen() {
         '<div class="stat"><b style="color:#92400e">' + waiting.length + '</b>ещё в работе</div>' +
         '<div class="stat"><b>' + done.length + '</b>уже выгружены</div>' +
       '</div>' +
+      ordersTable(ready) +
       (waiting.length ? '<div class="warn" style="margin-top:12px">Не попадут в файл: ' +
         waiting.map(o => o.number + ' (' + STATUS[o.status].toLowerCase() + ')').join(', ') + '</div>' : '') +
       (state.exportPreview ? '<pre class="dump" style="margin-top:12px">' + esc(state.exportPreview) + '</pre>' : '') +
-    '</div>' +
-
-    '<div style="margin-top:20px"><b style="font-size:17px">Выгрузка в «Заказ клиента» 1С УТ</b></div>' +
-    '<p class="hint" style="margin-top:6px">Выгружает заявки на выбранную дату со статусом «Отправлена». ' +
-    'Количество берётся из колонки «Заказано». После выгрузки статус заявок меняется с «Отправлена» на «Подтверждена».</p>' +
-    '<div class="card pad">' +
-      '<div class="row">' +
-        '<button class="btn primary" data-act="dopick"' + (submitted.length ? '' : ' disabled') + '>Выгрузить файл</button>' +
-        '<button class="btn" data-act="showpick"' + (submitted.length ? '' : ' disabled') + '>Показать содержимое</button>' +
-        '<span class="meta spacer">' + submitted.length + ' заявок на эту дату</span></div>' +
-      (state.pickPreview ? '<pre class="dump" style="margin-top:12px">' + esc(state.pickPreview) + '</pre>' : '') +
     '</div>';
 }
 
@@ -1029,10 +1043,16 @@ function userForm(u) {
   });
 }
 
+function closeOrder() {
+  const o = state.openOrder ? db.orders.find(x => x.id === state.openOrder) : null;
+  if (o && o.status === 'draft' && !o.items.length) db.orders = db.orders.filter(x => x.id !== o.id);
+  state.openOrder = null;
+}
+
 function createOrder(customerId) {
   db.counter += 1;
   const o = { id: uid(), number: 'DO-' + String(db.counter).padStart(6, '0'), customerId,
-    date: plusDays(1), status: 'draft', comment: '', items: [], updatedAt: nowIso() };
+    date: state.date || plusDays(1), status: 'draft', comment: '', items: [], updatedAt: nowIso() };
   db.orders.unshift(o);
   state.modal = null;
   state.openOrder = o.id;
@@ -1071,11 +1091,11 @@ document.addEventListener('click', ev => {
       state.status = u.role === 'warehouse' ? 'confirmed' : 'all';
       render(); return;
     }
-    case 'logout': state.userId = null; state.openOrder = null; render(); return;
-    case 'tab': state.tab = v; state.openOrder = null; state.exportPreview = ''; render(); return;
+    case 'logout': state.userId = null; closeOrder(); commit(); return;
+    case 'tab': state.tab = v; closeOrder(); state.exportPreview = ''; commit(); return;
     case 'book': state.book = v; render(); return;
-    case 'back': state.openOrder = null; render(); return;
-    case 'open': state.openOrder = v; render(); return;
+    case 'back': closeOrder(); commit(); return;
+    case 'open': state.tab = 'orders'; state.openOrder = v; render(); return;
     case 'status': state.status = v; render(); return;
     case 'date': state.date = v; render(); return;
     case 'closemodal': state.modal = null; render(); return;
@@ -1091,7 +1111,7 @@ document.addEventListener('click', ev => {
     case 'take': o.status = 'picking'; touch(o); toast('Заявка взята в подбор'); commit(); return;
     case 'factall': o.items.forEach(i => { if (i.fact === null || i.fact === '') i.fact = i.ordered; }); touch(o); commit(); return;
     case 'finish': {
-      const missing = o.items.filter(i => i.fact === null || i.fact === '').length;
+      const missing = o.items.filter(i => !num(i.fact)).length;
       if (missing) { state.modal = { kind: 'finishpick', orderId: o.id, missing }; render(); return; }
       o.status = 'picked'; touch(o); toast('Подбор завершён'); commit(); return;
     }
