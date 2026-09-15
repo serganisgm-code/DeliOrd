@@ -105,6 +105,8 @@
   pre.dump { background: #1c1917; color: #e7e5e4; padding: 10px; border-radius: 6px; max-height: 320px;
              overflow: auto; font-size: 12px; margin: 0; }
   .diff { border-color: #d97706 !important; background: #fffbeb; }
+  .missing { border-color: #dc2626 !important; background: #fef2f2; }
+  .alert-bang { color: #dc2626; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -222,10 +224,11 @@ function problems(o) {
   o.items.forEach(it => {
     const p = prod(it.productId);
     if (!num(it.ordered) && !num(it.fact)) list.push('«' + p.name + '»: нулевое количество');
-    if (it.fact === null || it.fact === '') list.push('«' + p.name + '»: не заполнен факт подбора');
   });
   return list;
 }
+
+const hasMissingFact = o => o.status === 'picked' && o.items.some(it => it.fact === null || it.fact === '');
 
 /* ================================================= состояние и хранение === */
 
@@ -383,6 +386,7 @@ function ordersScreen() {
         '<div class="row" style="gap:8px">' +
           '<span class="mono meta">' + o.number + '</span>' +
           '<span class="badge st-' + o.status + '">' + STATUS[o.status] + '</span>' +
+          (hasMissingFact(o) ? '<span class="alert-bang" title="Не все позиции подобраны">!</span>' : '') +
           '<span class="meta">отгрузка ' + fmtDate(o.date) + '</span>' +
         '</div>' +
         '<div class="name" style="margin-top:3px">' + esc(c.org || c.name) + '</div>' +
@@ -412,6 +416,7 @@ function orderPerms(o) {
     header: admin || (u.role === 'customer' && o.customerId === u.id && o.status === 'draft'),
     ordered: admin || (u.role === 'customer' && o.customerId === u.id && o.status === 'draft'),
     fact: admin || (u.role === 'warehouse' && ['picking','rejected'].includes(o.status))
+      || (u.role === 'manager' && o.status === 'picked')
   };
 }
 
@@ -430,7 +435,8 @@ function orderScreen() {
   const items = o.items.length ? o.items.map(it => {
     const p = prod(it.productId);
     const diff = it.fact !== null && it.fact !== '' && num(it.fact) !== num(it.ordered);
-    return '<div style="padding:12px 0;border-top:1px solid #efedeb">' +
+    const missing = o.status === 'picked' && (it.fact === null || it.fact === '');
+    return '<div style="padding:12px 0;border-top:1px solid #efedeb' + (missing ? ';background:#fef2f2' : '') + '">' +
       '<div class="row" style="align-items:flex-start">' +
         '<div class="grow"><div class="name">' + esc(p.name) + '</div>' +
         '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + '</div>' +
@@ -442,7 +448,7 @@ function orderScreen() {
           '<input type="number" min="0" step="0.01" value="' + it.ordered + '" ' +
           (pm.ordered ? '' : 'disabled ') + 'data-act="qty" data-v="' + it.id + '" data-field="ordered"></label>' +
         '<label class="f"><span>Факт, ' + esc(unitName(p)) + '</span>' +
-          '<input type="number" min="0" step="0.01" class="' + (diff ? 'diff' : '') + '" placeholder="—" value="' +
+          '<input type="number" min="0" step="0.01" class="' + (diff ? 'diff' : missing ? 'missing' : '') + '" placeholder="—" value="' +
           (it.fact === null ? '' : it.fact) + '" ' + (pm.fact ? '' : 'disabled ') +
           'data-act="qty" data-v="' + it.id + '" data-field="fact"></label>' +
       '</div></div>';
