@@ -457,7 +457,7 @@ function orderScreen() {
     acts.push(btn('dark','take','Взять в подбор'));
   if (isRole('warehouse','admin') && ['picking','rejected'].includes(o.status)) {
     acts.push(btn('','factall','Факт = заказ'));
-    acts.push(btn('primary','finish','Подбор завершён', o.items.some(i => i.fact === null || i.fact === '')));
+    acts.push(btn('primary','finish','Подбор завершён'));
   }
   if (isRole('manager','admin') && ['picked','approved'].includes(o.status)) {
     acts.push(btn('primary','approve','Проверено', issues.length > 0 || o.status === 'approved'));
@@ -803,6 +803,14 @@ function modalHtml() {
         '<div class="meta">ИНН ' + esc(c.inn || '—') + '</div></div></div>').join('') + '</div>');
   }
 
+  if (m.kind === 'finishpick') {
+    return box('<div class="head"><h3>Не все позиции подобраны</h3></div>' +
+      '<div class="body"><p class="hint">Не заполнен факт по ' + m.missing + ' ' +
+      (m.missing === 1 ? 'позиции' : 'позициям') + '. Завершить подбор всё равно?</p></div>' +
+      '<div class="foot"><button class="btn primary" data-act="forcefinish">Завершить подбор</button>' +
+      '<button class="btn" data-act="closemodal">Продолжить подбор</button></div>');
+  }
+
   if (m.kind === 'dump') {
     return box('<div class="head"><h3>' + esc(m.title) + '</h3><button class="x spacer" data-act="closemodal">×</button></div>' +
       '<div class="body"><p class="hint">' + esc(m.hint || '') + '</p>' +
@@ -1051,7 +1059,12 @@ document.addEventListener('click', ev => {
   const o = state.openOrder ? db.orders.find(x => x.id === state.openOrder) : null;
 
   switch (act) {
-    case 'login': state.userId = v; state.tab = 'orders'; render(); return;
+    case 'login': {
+      const u = byId(db.users, v);
+      state.userId = v; state.tab = 'orders';
+      state.status = u.role === 'warehouse' ? 'confirmed' : 'all';
+      render(); return;
+    }
     case 'logout': state.userId = null; state.openOrder = null; render(); return;
     case 'tab': state.tab = v; state.openOrder = null; state.exportPreview = ''; render(); return;
     case 'book': state.book = v; render(); return;
@@ -1071,7 +1084,16 @@ document.addEventListener('click', ev => {
     case 'withdraw': o.status = 'draft'; touch(o); toast('Заявка отозвана'); commit(); return;
     case 'take': o.status = 'picking'; touch(o); toast('Заявка взята в подбор'); commit(); return;
     case 'factall': o.items.forEach(i => { if (i.fact === null || i.fact === '') i.fact = i.ordered; }); touch(o); commit(); return;
-    case 'finish': o.status = 'picked'; touch(o); toast('Подбор завершён'); commit(); return;
+    case 'finish': {
+      const missing = o.items.filter(i => i.fact === null || i.fact === '').length;
+      if (missing) { state.modal = { kind: 'finishpick', orderId: o.id, missing }; render(); return; }
+      o.status = 'picked'; touch(o); toast('Подбор завершён'); commit(); return;
+    }
+    case 'forcefinish': {
+      const ord = db.orders.find(x => x.id === state.modal.orderId);
+      state.modal = null;
+      ord.status = 'picked'; touch(ord); toast('Подбор завершён'); commit(); return;
+    }
     case 'approve': o.status = 'approved'; touch(o); toast('Заявка проверена'); commit(); return;
     case 'reject': {
       const t = prompt('Что исправить на складе?');
