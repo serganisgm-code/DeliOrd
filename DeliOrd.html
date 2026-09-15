@@ -1020,7 +1020,9 @@ document.addEventListener('click', ev => {
         ordered: pm.ordered ? qty : 0, fact: pm.ordered ? null : qty });
       touch(o);
       m.chosen = null; m.qty = ''; m.q = '';
-      commit(); return;
+      commit();
+      setTimeout(() => { const s = document.getElementById('pickSearch'); if (s) s.focus(); }, 0);
+      return;
     }
 
     /* --- справочники --- */
