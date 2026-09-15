@@ -148,34 +148,23 @@ function seed() {
     { id:'u-upak', name:'упак', note:'Упаковка' },
     { id:'u-yash', name:'ящ', note:'Ящик' }
   ];
-  const types = [
-    { id:'t1', name:'Вареная', note:'' },
-    { id:'t2', name:'Сосиски', note:'' },
-    { id:'t3', name:'Сардельки', note:'' },
-    { id:'t4', name:'Варено-копченая', note:'' },
-    { id:'t5', name:'Полукопченая', note:'' },
-    { id:'t6', name:'Сырокопченая', note:'' },
-    { id:'t7', name:'Ветчина', note:'' },
-    { id:'t8', name:'Деликатесы', note:'' },
-    { id:'t9', name:'Паштеты', note:'' }
-  ];
   const rows = [
-    ['Колбаса «Докторская» ГОСТ','u-kg',0.5,'m1','t1','ART-1001','10001'],
-    ['Колбаса «Молочная»','u-kg',0.45,'m1','t1','ART-1002','10002'],
-    ['Сосиски «Сливочные»','u-kg',0.4,'m2','t2','ART-1010','10010'],
-    ['Шпикачки «Московские»','u-kg',0.5,'m2','t2','ART-1012','10012'],
-    ['Сардельки «Классические»','u-kg',0.6,'m2','t3','ART-1011','10011'],
-    ['Сервелат «Финский» в/к','u-kg',0.35,'m3','t4','ART-1020','10020'],
-    ['Колбаса «Краковская» п/к','u-kg',0.4,'m3','t5','ART-1021','10021'],
-    ['Колбаса «Брауншвейгская» с/к','u-kg',0.3,'m4','t6','ART-1030','10030'],
-    ['Ветчина «Классическая»','u-sht',0.5,'m5','t7','ART-1040','10040'],
-    ['Карбонад «Особый» к/в','u-kg',0.7,'m5','t8','ART-1041','10041'],
-    ['Грудинка «Домашняя» к/в','u-kg',0.6,'m4','t8','ART-1042','10042'],
-    ['Паштет печёночный','u-sht',0.2,'m3','t9','ART-1050','10050']
+    ['Колбаса «Докторская» ГОСТ','u-kg','m1','ART-1001','10001'],
+    ['Колбаса «Молочная»','u-kg','m1','ART-1002','10002'],
+    ['Сосиски «Сливочные»','u-kg','m2','ART-1010','10010'],
+    ['Шпикачки «Московские»','u-kg','m2','ART-1012','10012'],
+    ['Сардельки «Классические»','u-kg','m2','ART-1011','10011'],
+    ['Сервелат «Финский» в/к','u-kg','m3','ART-1020','10020'],
+    ['Колбаса «Краковская» п/к','u-kg','m3','ART-1021','10021'],
+    ['Колбаса «Брауншвейгская» с/к','u-kg','m4','ART-1030','10030'],
+    ['Ветчина «Классическая»','u-sht','m5','ART-1040','10040'],
+    ['Карбонад «Особый» к/в','u-kg','m5','ART-1041','10041'],
+    ['Грудинка «Домашняя» к/в','u-kg','m4','ART-1042','10042'],
+    ['Паштет печёночный','u-sht','m3','ART-1050','10050']
   ];
   const catalog = rows.map((r, i) => ({
-    id: 'p' + (i + 1), name: r[0], unitId: r[1], weight: r[2],
-    manufacturerId: r[3], typeId: r[4], article: r[5], code: r[6]
+    id: 'p' + (i + 1), name: r[0], unitId: r[1],
+    manufacturerId: r[2], article: r[3], code: r[4]
   }));
 
   const users = [
@@ -197,7 +186,7 @@ function seed() {
               {id:'i5',productId:'p11',ordered:15,fact:15} ] }
   ];
 
-  return { manufacturers, units, types, catalog, users, orders, counter: 2 };
+  return { manufacturers, units, catalog, users, orders, counter: 2 };
 }
 
 /* ========================================================= утилиты ======== */
@@ -219,16 +208,8 @@ const plusDays = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10
 const byId = (arr, id) => arr.find(x => x.id === id) || {};
 const prod = id => byId(db.catalog, id);
 const unitName = p => byId(db.units, p.unitId).name || '';
-const typeName = p => byId(db.types, p.typeId).name || '—';
 const manName  = p => byId(db.manufacturers, p.manufacturerId).name || '—';
 const customerOf = o => byId(db.users, o.customerId);
-
-function orderWeight(o) {
-  return o.items.reduce((s, it) => {
-    const p = prod(it.productId);
-    return s + num(it.fact === null ? it.ordered : it.fact) * num(p.weight);
-  }, 0);
-}
 
 function problems(o) {
   const c = customerOf(o), list = [];
@@ -269,15 +250,16 @@ function migrate(d) {
       p.manufacturerId = m ? m.id : ''; delete p.manufacturer;
     });
   }
-  [['units','unit','unitId'], ['types','type','typeId']].forEach(([book, oldKey, idKey]) => {
-    if (d[book]) return;
-    const names = [...new Set(d.catalog.map(p => p[oldKey]).filter(Boolean))];
-    d[book] = names.map(n => ({ id: uid(), name: n, note: '' }));
+  if (!d.units) {
+    const names = [...new Set(d.catalog.map(p => p.unit).filter(Boolean))];
+    d.units = names.map(n => ({ id: uid(), name: n, note: '' }));
     d.catalog.forEach(p => {
-      const f = d[book].find(x => x.name === p[oldKey]);
-      p[idKey] = f ? f.id : ''; delete p[oldKey];
+      const f = d.units.find(x => x.name === p.unit);
+      p.unitId = f ? f.id : ''; delete p.unit;
     });
-  });
+  }
+  delete d.types;
+  d.catalog.forEach(p => { delete p.typeId; delete p.weight; });
   d.orders.forEach(o => { if (!o.updatedAt) o.updatedAt = nowIso(); delete o.time; });
   if (typeof d.counter !== 'number') d.counter = d.orders.length;
   return d;
@@ -401,7 +383,7 @@ function ordersScreen() {
           '<span class="meta">отгрузка ' + fmtDate(o.date) + '</span>' +
         '</div>' +
         '<div class="name" style="margin-top:3px">' + esc(c.org || c.name) + '</div>' +
-        '<div class="meta">Позиций: ' + o.items.length + ' · вес ' + orderWeight(o).toFixed(2) + ' кг</div>' +
+        '<div class="meta">Позиций: ' + o.items.length + '</div>' +
         '<div class="meta">Изменена ' + fmtDT(o.updatedAt) + '</div>' +
       '</div></div>';
   }).join('') : '';
@@ -449,7 +431,7 @@ function orderScreen() {
       '<div class="row" style="align-items:flex-start">' +
         '<div class="grow"><div class="name">' + esc(p.name) + '</div>' +
         '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + '</div>' +
-        '<div class="meta">' + esc(manName(p)) + ' · ' + esc(typeName(p)) + ' · ' + p.weight + ' кг/' + esc(unitName(p)) + '</div></div>' +
+        '<div class="meta">' + esc(manName(p)) + ' · ' + esc(unitName(p)) + '</div></div>' +
         (canAdd ? '<button class="btn mini danger" data-act="delitem" data-v="' + it.id + '">удалить</button>' : '') +
       '</div>' +
       '<div class="grid g2" style="max-width:380px;margin-top:8px">' +
@@ -501,7 +483,7 @@ function orderScreen() {
         (canAdd ? '<button class="btn spacer" data-act="picker">+ Добавить продукцию</button>' : '') + '</div>' +
       items +
       '<div class="meta" style="text-align:right;margin-top:10px">Позиций: ' + o.items.length +
-        ' · вес по факту: <b>' + orderWeight(o).toFixed(2) + ' кг</b></div>' +
+      '</div>' +
     '</div>' +
     '<div class="pad row" style="background:#faf9f8;border-top:1px solid var(--line)">' + acts.join('') + '</div>' +
     (isRole('manager','admin') && issues.length && ['picked','approved'].includes(o.status)
@@ -518,7 +500,7 @@ function btn(kind, act, label, disabled) {
 
 function refsScreen() {
   const books = [['catalog','Продукция'], ['producers','Производители'],
-                 ['classifiers','Ед. изм. и типы'], ['users','Пользователи']];
+                 ['classifiers','Единицы хранения'], ['users','Пользователи']];
   const nav = '<div class="row" style="margin-bottom:14px">' + books.map(b =>
     '<button class="chip ' + (state.book === b[0] ? 'on' : '') + '" data-act="book" data-v="' + b[0] + '">' +
     b[1] + '</button>').join('') + '</div>';
@@ -526,9 +508,7 @@ function refsScreen() {
   let body = '';
   if (state.book === 'catalog') body = catalogBook();
   if (state.book === 'producers') body = producersBook();
-  if (state.book === 'classifiers') body = simpleBook('units','Единицы измерения','Подставляются в карточку продукции и в колонки количества.') +
-                                            '<div style="height:26px"></div>' +
-                                            simpleBook('types','Типы продукции','Товарная группа для поиска при наборе заявки.');
+  if (state.book === 'classifiers') body = simpleBook('units','Единицы хранения','Подставляются в карточку продукции и в колонки количества.');
   if (state.book === 'users') body = usersBook();
   return nav + body;
 }
@@ -556,9 +536,15 @@ function parseCatalogCsv(text) {
   if (!rows.length) return [];
   const header = rows[0].map(h => h.toLowerCase());
   const col = key => header.findIndex(h => h.includes(key));
-  const idx = { name: col('наимен'), unit: col('ед'), weight: col('вес'),
-    man: col('произв'), type: col('тип'), article: col('артикул'), code: col('код') };
+  const idx = { name: col('номенклат') >= 0 ? col('номенклат') : col('наимен'), unit: col('ед'),
+    man: col('произв'), article: col('артикул'), code: col('код') };
   if (idx.name < 0 || idx.code < 0) return [];
+
+  const missing = [];
+  if (idx.man < 0) missing.push('Производитель');
+  if (idx.unit < 0) missing.push('Единица хранения');
+  if (missing.length) return [{ status: 'error', line: 1,
+    message: 'Не найдена колонка «' + missing.join('», «') + '». Колонки в файле: ' + rows[0].join(' / ') }];
 
   const byName = (list, v) => {
     const n = (v || '').trim().toLowerCase();
@@ -569,20 +555,17 @@ function parseCatalogCsv(text) {
     const line = i + 2;
     const name = (r[idx.name] || '').trim();
     const code = (r[idx.code] || '').trim();
-    if (!name || !code) return { status: 'error', line, message: 'нет наименования или кода' };
+    if (!name || !code) return { status: 'error', line, message: 'нет номенклатуры или кода для поиска' };
 
     const manName = idx.man >= 0 ? (r[idx.man] || '').trim() : '';
     const unit = idx.unit >= 0 ? byName(db.units, r[idx.unit]) : null;
-    const type = idx.type >= 0 ? byName(db.types, r[idx.type]) : null;
     if (!manName) return { status: 'error', line, message: 'не указан производитель' };
-    if (!unit) return { status: 'error', line, message: 'единица «' + (r[idx.unit] || '') + '» не найдена в справочнике' };
-    if (!type) return { status: 'error', line, message: 'тип «' + (r[idx.type] || '') + '» не найден в справочнике' };
+    if (!unit) return { status: 'error', line, message: 'единица хранения «' + (r[idx.unit] || '') + '» не найдена в справочнике' };
 
     const man = byName(db.manufacturers, manName);
-    const weight = idx.weight >= 0 ? (Number(String(r[idx.weight]).replace(',', '.')) || 0) : 0;
     const article = idx.article >= 0 ? (r[idx.article] || '').trim() : '';
     const existing = db.catalog.find(p => p.code === code);
-    const data = { name, code, article, weight, unitId: unit.id, typeId: type.id };
+    const data = { name, code, article, unitId: unit.id };
     if (man) data.manufacturerId = man.id; else data.newManufacturerName = manName;
 
     return { status: existing ? 'update' : 'new', line, existingId: existing ? existing.id : null, data };
@@ -593,30 +576,30 @@ function catalogBook() {
   const q = (state.q || '').toLowerCase();
   const list = db.catalog
     .filter(p => state.mf ? p.manufacturerId === state.mf : true)
-    .filter(p => (p.name + p.article + p.code + manName(p) + typeName(p)).toLowerCase().includes(q));
+    .filter(p => (p.name + p.article + p.code + manName(p)).toLowerCase().includes(q));
 
   const opts = '<option value="">Все производители</option>' + db.manufacturers.map(m =>
     '<option value="' + m.id + '"' + (state.mf === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('');
 
   const rows = list.map(p =>
-    '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc(unitName(p)) + '</td><td>' + p.weight + '</td>' +
-    '<td>' + esc(manName(p)) + '</td><td>' + esc(typeName(p)) + '</td>' +
+    '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc(unitName(p)) + '</td>' +
+    '<td>' + esc(manName(p)) + '</td>' +
     '<td class="mono">' + esc(p.article) + '</td><td class="mono">' + esc(p.code) + '</td>' +
     '<td style="text-align:right;white-space:nowrap">' +
       '<button class="btn mini" data-act="editprod" data-v="' + p.id + '">правка</button> ' +
       '<button class="btn mini danger" data-act="delprod" data-v="' + p.id + '">×</button></td></tr>').join('');
 
   return '<div class="row"><h2 class="page">Справочник продукции</h2>' +
-    '<button class="btn spacer" data-act="importcatalog" title="CSV: Наименование;Ед;Вес;Производитель;Тип;Артикул;Код — ед. измерения и тип должны совпадать со справочником, производитель при отсутствии будет добавлен">Импорт</button>' +
+    '<button class="btn spacer" data-act="importcatalog" title="CSV: Номенклатура;Единица хранения;Производитель;Артикул;Код для поиска — единица хранения должна совпадать со справочником, производитель при отсутствии будет добавлен">Импорт</button>' +
     '<button class="btn primary" data-act="newprod">+ Добавить</button>' +
     '<input type="file" id="importCatalogInput" accept=".csv,text/csv" style="display:none"></div>' +
     '<div class="row" style="margin:10px 0">' +
       '<input type="text" placeholder="Поиск по справочнику" value="' + esc(state.q || '') + '" data-act="q" style="max-width:280px">' +
       '<select style="width:auto" data-act="mf">' + opts + '</select>' +
       '<span class="meta spacer">' + list.length + ' поз.</span></div>' +
-    '<div class="card scroll"><table><thead><tr><th>Наименование</th><th>Ед</th><th>Вес</th>' +
-    '<th>Производитель</th><th>Тип</th><th>Артикул</th><th>Код</th><th></th></tr></thead><tbody>' +
-    (rows || '<tr><td colspan="8" class="meta">Ничего не найдено</td></tr>') + '</tbody></table></div>';
+    '<div class="card scroll"><table><thead><tr><th>Номенклатура</th><th>Единица хранения</th>' +
+    '<th>Производитель</th><th>Артикул</th><th>Код для поиска</th><th></th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="6" class="meta">Ничего не найдено</td></tr>') + '</tbody></table></div>';
 }
 
 function producersBook() {
@@ -634,8 +617,7 @@ function producersBook() {
 }
 
 function simpleBook(book, title, hint) {
-  const idKey = book === 'units' ? 'unitId' : 'typeId';
-  const used = id => db.catalog.filter(p => p[idKey] === id).length;
+  const used = id => db.catalog.filter(p => p.unitId === id).length;
   return '<div class="row"><b style="font-size:17px">' + title + '</b>' +
     '<button class="btn spacer" data-act="newsimple" data-v="' + book + '">+ Добавить</button></div>' +
     '<p class="hint">' + hint + '</p>' +
@@ -681,9 +663,8 @@ function exportRows(date) {
       const p = prod(it.productId), m = byId(db.manufacturers, p.manufacturerId);
       const qty = num(it.fact === null ? it.ordered : it.fact);
       out.push([fmtDate(o.date), fmtDT(o.updatedAt), o.number, c.org, c.inn, c.address,
-        p.code, p.article, p.name, m.name || '', m.inn || '', typeName(p), unitName(p),
-        qty.toFixed(3).replace('.', ','), num(p.weight).toFixed(3).replace('.', ','),
-        (qty * num(p.weight)).toFixed(3).replace('.', ',')]);
+        p.code, p.article, p.name, m.name || '', m.inn || '', unitName(p),
+        qty.toFixed(3).replace('.', ',')]);
     });
   });
   return out;
@@ -691,7 +672,7 @@ function exportRows(date) {
 
 function exportCsv(date) {
   const head = ['Дата','ИзмененаЗаявка','НомерЗаявки','Контрагент','ИНН','АдресДоставки','Код','Артикул',
-    'Номенклатура','Производитель','ИННПроизводителя','ТипПродукции','ЕдИзм','Количество','ВесЕд','ВесИтого'];
+    'Номенклатура','Производитель','ИННПроизводителя','ЕдИзм','Количество'];
   return [head].concat(exportRows(date))
     .map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(';'))
     .join('\r\n');
@@ -836,8 +817,8 @@ function pickerHtml() {
     return '<div class="head"><button class="btn mini" data-act="pickerback">← К списку</button>' +
       '<button class="x spacer" data-act="closemodal">×</button></div>' +
       '<div class="body"><div class="name" style="font-size:16px">' + esc(p.name) + '</div>' +
-      '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + ' · ' + esc(typeName(p)) + '</div>' +
-      '<div class="meta">' + esc(manName(p)) + ' · ' + p.weight + ' кг/' + esc(unitName(p)) + '</div>' +
+      '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + '</div>' +
+      '<div class="meta">' + esc(manName(p)) + ' · ' + esc(unitName(p)) + '</div>' +
       '<label class="f" style="max-width:190px;margin-top:16px"><span>' + m.qtyLabel + ', ' + esc(unitName(p)) + '</span>' +
       '<input type="number" min="0" step="0.01" id="qtyInput" value="' + (m.qty || '') + '" data-act="pickqty"></label>' +
       '</div>' +
@@ -848,14 +829,14 @@ function pickerHtml() {
   const q = (m.q || '').toLowerCase();
   const list = db.catalog
     .filter(p => m.mf ? p.manufacturerId === m.mf : true)
-    .filter(p => (p.name + p.article + p.code + (m.mf ? '' : manName(p)) + typeName(p)).toLowerCase().includes(q));
+    .filter(p => (p.name + p.article + p.code + (m.mf ? '' : manName(p))).toLowerCase().includes(q));
   const inOrder = o.items.map(i => i.productId);
 
   const opts = '<option value="">Все производители</option>' + db.manufacturers.map(x =>
     '<option value="' + x.id + '"' + (m.mf === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
 
   return '<div class="head"><input type="text" id="pickSearch" placeholder="' +
-      (m.mf ? 'Наименование, артикул или код' : 'Наименование, артикул, код, производитель') +
+      (m.mf ? 'Номенклатура, артикул или код' : 'Номенклатура, артикул, код, производитель') +
       '" value="' + esc(m.q || '') + '" data-act="pickq">' +
       '<button class="x" data-act="closemodal">×</button></div>' +
     '<div class="head" style="background:#faf9f8">' +
@@ -865,7 +846,7 @@ function pickerHtml() {
       return '<div class="item" style="cursor:' + (added ? 'default' : 'pointer') + ';opacity:' + (added ? '.4' : '1') + '"' +
         (added ? '' : ' data-act="choose" data-v="' + p.id + '"') + '>' +
         '<div class="grow"><div class="name">' + esc(p.name) + '</div>' +
-        '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + ' · ' + esc(typeName(p)) + '</div>' +
+        '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + '</div>' +
         '<div class="meta">' + esc(manName(p)) + '</div></div>' +
         '<div class="meta">' + (added ? 'в заявке' : '+') + '</div></div>';
     }).join('') : '<div class="item meta">Ничего не найдено. Измените запрос или выберите «Все производители».</div>') +
@@ -879,21 +860,18 @@ function openForm(cfg) { state.modal = Object.assign({ kind: 'form' }, cfg); ren
 function productForm(p) {
   openForm({
     title: p ? 'Изменить позицию' : 'Новая позиция',
-    draft: Object.assign({ name:'', code:'', article:'', weight:'', unitId:'', typeId:'', manufacturerId:'' }, p || {}),
+    draft: Object.assign({ name:'', code:'', article:'', unitId:'', manufacturerId:'' }, p || {}),
     fields: [
-      { k:'name', label:'Наименование' },
+      { k:'name', label:'Номенклатура' },
       { k:'manufacturerId', label:'Производитель', type:'select', options: db.manufacturers },
-      { k:'unitId', label:'Ед. измерения', type:'select', options: db.units },
-      { k:'typeId', label:'Тип продукции', type:'select', options: db.types },
-      { k:'weight', label:'Вес', type:'number' },
+      { k:'unitId', label:'Единица хранения', type:'select', options: db.units },
       { k:'article', label:'Артикул' },
-      { k:'code', label:'Код' }
+      { k:'code', label:'Код для поиска' }
     ],
     save: d => {
-      if (!d.name.trim() || !d.code.trim()) return 'Заполните наименование и код';
+      if (!d.name.trim() || !d.code.trim()) return 'Заполните номенклатуру и код для поиска';
       if (!d.manufacturerId) return 'Выберите производителя';
-      if (!d.unitId) return 'Выберите единицу измерения';
-      if (!d.typeId) return 'Выберите тип продукции';
+      if (!d.unitId) return 'Выберите единицу хранения';
       if (d.id) Object.assign(prod(d.id), d);
       else db.catalog.push(Object.assign({ id: uid() }, d));
       return null;
@@ -1066,8 +1044,7 @@ document.addEventListener('click', ev => {
     case 'editsimple': { const [b, id] = v.split(':'); simpleForm(b, byId(db[b], id)); return; }
     case 'delsimple': {
       const [b, id] = v.split(':');
-      const idKey = b === 'units' ? 'unitId' : 'typeId';
-      const used = db.catalog.filter(p => p[idKey] === id).length;
+      const used = db.catalog.filter(p => p.unitId === id).length;
       if (used) { toast('Нельзя удалить: используется в ' + used + ' позициях'); return; }
       db[b] = db[b].filter(x => x.id !== id); commit(); return;
     }
@@ -1221,7 +1198,7 @@ document.addEventListener('change', ev => {
   reader.onload = () => {
     try {
       const items = parseCatalogCsv(reader.result);
-      if (!items.length) { toast('Не найдены колонки «Наименование» и «Код», или файл пуст'); return; }
+      if (!items.length) { toast('Не найдены колонки «Номенклатура» и «Код для поиска», или файл пуст'); return; }
       state.modal = { kind: 'importcatalog', items, name: file.name };
       render();
     } catch (e) { toast('Файл повреждён и не читается'); }
