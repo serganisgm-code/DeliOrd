@@ -900,6 +900,13 @@ function modalHtml() {
       '<div class="foot"><button class="btn" data-act="closemodal">Понятно</button></div>');
   }
 
+  if (m.kind === 'confirm') {
+    return box('<div class="head"><h3>Подтверждение</h3></div>' +
+      '<div class="body"><p class="hint">' + esc(m.message) + '</p></div>' +
+      '<div class="foot"><button class="btn danger" data-act="confirmyes">Да, продолжить</button>' +
+      '<button class="btn" data-act="closemodal">Отмена</button></div>');
+  }
+
   if (m.kind === 'restore') {
     const d = m.data;
     return box('<div class="head"><h3>Восстановить базу из файла?</h3></div>' +
@@ -979,6 +986,7 @@ function pickerHtml() {
 /* =========================================================== действия ===== */
 
 function openForm(cfg) { state.modal = Object.assign({ kind: 'form' }, cfg); render(); }
+function askConfirm(message, run) { state.modal = { kind: 'confirm', message, run }; render(); }
 
 function productForm(p) {
   openForm({
@@ -1142,12 +1150,14 @@ document.addEventListener('click', ev => {
     }
     case 'reopen': o.status = 'approved'; touch(o); commit(); return;
     case 'delorder':
-      if (!confirm('Удалить заявку без возможности восстановления?')) return;
-      db.orders = db.orders.filter(x => x.id !== o.id); state.openOrder = null; commit(); return;
+      askConfirm('Удалить заявку без возможности восстановления?', () => {
+        db.orders = db.orders.filter(x => x.id !== o.id); state.openOrder = null; commit();
+      }); return;
     case 'delorderlist':
       if (!isRole('admin')) { toast('Удаление заявок доступно только администратору'); return; }
-      if (!confirm('Удалить заявку без возможности восстановления?')) return;
-      db.orders = db.orders.filter(x => x.id !== v); commit(); return;
+      askConfirm('Удалить заявку без возможности восстановления?', () => {
+        db.orders = db.orders.filter(x => x.id !== v); commit();
+      }); return;
     case 'delitem': o.items = o.items.filter(i => i.id !== v); touch(o); commit(); return;
 
     /* --- подбор --- */
@@ -1179,16 +1189,18 @@ document.addEventListener('click', ev => {
     case 'delprod': {
       const used = db.orders.some(x => x.items.some(i => i.productId === v));
       if (used) { toast('Нельзя удалить: позиция есть в заявках'); return; }
-      if (!confirm('Удалить позицию из справочника?')) return;
-      db.catalog = db.catalog.filter(p => p.id !== v); commit(); return;
+      askConfirm('Удалить позицию из справочника?', () => {
+        db.catalog = db.catalog.filter(p => p.id !== v); commit();
+      }); return;
     }
     case 'newman': manForm(null); return;
     case 'editman': manForm(byId(db.manufacturers, v)); return;
     case 'delman': {
       const used = db.catalog.filter(p => p.manufacturerId === v).length;
       if (used) { toast('Нельзя удалить: используется в ' + used + ' позициях'); return; }
-      if (!confirm('Удалить производителя?')) return;
-      db.manufacturers = db.manufacturers.filter(m => m.id !== v); commit(); return;
+      askConfirm('Удалить производителя?', () => {
+        db.manufacturers = db.manufacturers.filter(m => m.id !== v); commit();
+      }); return;
     }
     case 'newsimple': simpleForm(v, null); return;
     case 'editsimple': { const [b, id] = v.split(':'); simpleForm(b, byId(db[b], id)); return; }
@@ -1205,8 +1217,9 @@ document.addEventListener('click', ev => {
       const linked = db.orders.filter(x => x.customerId === v);
       if (linked.length) { state.modal = { kind: 'userlinked', orders: linked.map(x => x.number) }; render(); return; }
       if (v === state.userId) { toast('Нельзя удалить самого себя'); return; }
-      if (!confirm('Удалить пользователя?')) return;
-      db.users = db.users.filter(u => u.id !== v); commit(); return;
+      askConfirm('Удалить пользователя?', () => {
+        db.users = db.users.filter(u => u.id !== v); commit();
+      }); return;
     }
     case 'saveform': {
       const m = state.modal;
@@ -1301,8 +1314,10 @@ document.addEventListener('click', ev => {
       toast('Убрано заявок: ' + (before - db.orders.length)); commit(); return;
     }
     case 'reset':
-      if (!confirm('Все заявки и правки справочников будут потеряны. Продолжить?')) return;
-      db = seed(); state.openOrder = null; toast('База сброшена'); commit(); return;
+      askConfirm('Все заявки и правки справочников будут потеряны. Продолжить?', () => {
+        db = seed(); state.openOrder = null; toast('База сброшена'); commit();
+      }); return;
+    case 'confirmyes': { const fn = state.modal && state.modal.run; state.modal = null; if (fn) fn(); return; }
   }
 });
 
