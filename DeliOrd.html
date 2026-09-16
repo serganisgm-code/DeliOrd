@@ -347,7 +347,7 @@ function loginScreen() {
       '<div class="card list">' + list.map(u =>
         '<div class="item" style="cursor:pointer" data-act="login" data-v="' + u.id + '">' +
           '<div class="grow"><div class="name">' + esc(u.org || u.name) + '</div>' +
-          '<div class="meta">' + esc(u.name) + '</div></div>' +
+          '<div class="meta">' + esc(u.name) + '</div>' + contractLine(u) + '</div>' +
           '<div class="meta">войти →</div></div>').join('') + '</div>';
   }).join('');
 
