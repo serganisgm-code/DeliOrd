@@ -214,6 +214,10 @@ const prod = id => byId(db.catalog, id);
 const unitName = p => byId(db.units, p.unitId).name || '';
 const manName  = p => byId(db.manufacturers, p.manufacturerId).name || '—';
 const customerOf = o => byId(db.users, o.customerId);
+const contractLine = u => (u.contract || u.contractNumber)
+  ? '<div class="meta">' + [u.contract, u.contractNumber ? 'номер договора ' + u.contractNumber : '']
+      .filter(Boolean).map(esc).join(' · ') + '</div>'
+  : '';
 
 function problems(o) {
   const list = [];
@@ -387,7 +391,7 @@ function ordersScreen() {
           (hasMissingFact(o) ? '<span class="alert-bang" title="Не все позиции подобраны">!</span>' : '') +
           '<span class="meta">отгрузка ' + fmtDate(o.date) + '</span>' +
         '</div>' +
-        '<div class="name" style="margin-top:3px">' + esc(c.org || c.name) + '</div>' +
+        '<div class="name" style="margin-top:3px">' + esc(c.org || c.name) + '</div>' + contractLine(c) +
         '<div class="meta">Позиций: ' + o.items.length + '</div>' +
         '<div class="meta">Изменена ' + fmtDT(o.updatedAt) + '</div>' +
       '</div>' +
@@ -488,7 +492,9 @@ function orderScreen() {
         '<label class="f"><span>Изменена</span><div style="padding:6px 0;color:var(--muted)">' + fmtDT(o.updatedAt) + '</div></label>' +
       '</div>' +
       '<div class="note" style="margin-top:12px">ИНН ' + esc(c.inn || '—') +
-        '<br>Доставка: ' + esc(c.address || '—') + '</div>' +
+        '<br>Доставка: ' + esc(c.address || '—') +
+        ((c.contract || c.contractNumber) ? '<br>Договор: ' + [c.contract, c.contractNumber ? '№ ' + c.contractNumber : '']
+          .filter(Boolean).map(esc).join(', ') : '') + '</div>' +
       (o.comment ? '<div class="warn" style="margin-top:10px"><b>Комментарий менеджера:</b> ' + esc(o.comment) + '</div>' : '') +
     '</div>' +
     '<div class="pad">' +
@@ -683,13 +689,9 @@ function usersBook() {
       .sort((a, b) => (a.org || a.name).localeCompare(b.org || b.name, 'ru'));
     const rows = list.length ? list.map(u => {
       const mayEdit = isAdmin || u.role !== 'admin';
-      const contractLine = (u.contract || u.contractNumber)
-        ? '<div class="meta">' + [u.contract, u.contractNumber ? 'номер договора ' + u.contractNumber : '']
-            .filter(Boolean).map(esc).join(' · ') + '</div>'
-        : '';
       return '<div class="item"><div class="grow"><div class="name">' + esc(u.org || u.name) + '</div>' +
         (u.role === 'customer'
-          ? '<div class="meta">' + esc(u.name) + ' · ИНН ' + esc(u.inn || '—') + ' · ' + esc(u.address || 'адрес не указан') + '</div>' + contractLine
+          ? '<div class="meta">' + esc(u.name) + ' · ИНН ' + esc(u.inn || '—') + ' · ' + esc(u.address || 'адрес не указан') + '</div>' + contractLine(u)
           : '') + '</div>' +
         (mayEdit ? '<button class="btn mini" data-act="edituser" data-v="' + u.id + '">правка</button> ' : '') +
         (isAdmin ? '<button class="btn mini danger" data-act="deluser" data-v="' + u.id + '">×</button>' : '') +
@@ -826,7 +828,7 @@ function modalHtml() {
       '<div class="body list" style="padding:0">' + list.map(c =>
         '<div class="item" style="cursor:pointer" data-act="createfor" data-v="' + c.id + '">' +
         '<div class="grow"><div class="name">' + esc(c.org) + '</div>' +
-        '<div class="meta">ИНН ' + esc(c.inn || '—') + '</div></div></div>').join('') + '</div>');
+        '<div class="meta">ИНН ' + esc(c.inn || '—') + '</div>' + contractLine(c) + '</div></div>').join('') + '</div>');
   }
 
   if (m.kind === 'finishpick') {
