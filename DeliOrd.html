@@ -892,6 +892,14 @@ function modalHtml() {
       '<button class="btn" data-act="closemodal">Отмена</button></div>');
   }
 
+  if (m.kind === 'userlinked') {
+    return box('<div class="head"><h3>Нельзя удалить пользователя</h3></div>' +
+      '<div class="body"><p class="hint">На него ссылаются заявки — удаление оставило бы их без заказчика. ' +
+      'Сначала разберитесь с этими заявками (или дождитесь их выгрузки), потом удалите пользователя.</p>' +
+      '<p class="hint" style="margin-top:8px"><b>Заявки:</b> ' + esc(m.orders.join(', ')) + '</p></div>' +
+      '<div class="foot"><button class="btn" data-act="closemodal">Понятно</button></div>');
+  }
+
   if (m.kind === 'restore') {
     const d = m.data;
     return box('<div class="head"><h3>Восстановить базу из файла?</h3></div>' +
@@ -1194,7 +1202,8 @@ document.addEventListener('click', ev => {
     case 'edituser': userForm(byId(db.users, v)); return;
     case 'deluser': {
       if (!isRole('admin')) { toast('Удаление пользователей доступно только администратору'); return; }
-      if (db.orders.some(x => x.customerId === v)) { toast('Нельзя удалить: по пользователю есть заявки'); return; }
+      const linked = db.orders.filter(x => x.customerId === v);
+      if (linked.length) { state.modal = { kind: 'userlinked', orders: linked.map(x => x.number) }; render(); return; }
       if (v === state.userId) { toast('Нельзя удалить самого себя'); return; }
       if (!confirm('Удалить пользователя?')) return;
       db.users = db.users.filter(u => u.id !== v); commit(); return;
