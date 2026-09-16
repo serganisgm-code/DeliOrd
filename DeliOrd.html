@@ -443,11 +443,10 @@ function orderScreen() {
     return '<div style="padding:12px 0;border-top:1px solid #efedeb' + (missing ? ';background:#fef2f2' : '') + '">' +
       '<div class="row" style="align-items:flex-start">' +
         '<div class="grow"><div class="name">' + esc(p.name) + '</div>' +
-        '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + '</div>' +
-        '<div class="meta">' + esc(manName(p)) + ' · ' + esc(unitName(p)) + '</div></div>' +
+        '<div class="meta">' + esc(p.code) + ' · ' + esc(p.article) + ' · ' + esc(manName(p)) + ' · ' + esc(unitName(p)) + '</div></div>' +
         (canAdd ? '<button class="btn mini danger" data-act="delitem" data-v="' + it.id + '">удалить</button>' : '') +
       '</div>' +
-      '<div class="grid g2" style="max-width:380px;margin-top:8px">' +
+      '<div class="grid g2" style="max-width:380px;margin-top:8px;grid-template-columns:1fr 1fr">' +
         '<label class="f"><span>Заказано, ' + esc(unitName(p)) + '</span>' +
           '<input type="number" min="0" step="0.01" value="' + it.ordered + '" ' +
           (pm.ordered ? '' : 'disabled ') + 'data-act="qty" data-v="' + it.id + '" data-field="ordered"></label>' +
@@ -485,16 +484,14 @@ function orderScreen() {
             '</select>'
           : '<span class="badge st-' + o.status + '">' + STATUS[o.status] + '</span>') + '</div>' +
       '<div class="grid g3" style="margin-top:12px">' +
-        '<label class="f"><span>Заказчик</span><div class="name" style="padding:6px 0">' + esc(c.org || c.name) + '</div></label>' +
+        '<label class="f"><span>Заказчик</span><div class="name" style="padding:6px 0">' + esc(c.org || c.name) + '</div>' +
+          ((c.contract || c.contractNumber) ? '<div class="meta">' + [c.contract, c.contractNumber ? '№ ' + c.contractNumber : '']
+            .filter(Boolean).map(esc).join(', ') + '</div>' : '') + '</label>' +
         '<label class="f"><span>Дата отгрузки</span>' +
           (pm.header ? '<input type="date" value="' + o.date + '" data-act="shipdate">'
                      : '<div style="padding:6px 0">' + fmtDate(o.date) + '</div>') + '</label>' +
         '<label class="f"><span>Изменена</span><div style="padding:6px 0;color:var(--muted)">' + fmtDT(o.updatedAt) + '</div></label>' +
       '</div>' +
-      '<div class="note" style="margin-top:12px">ИНН ' + esc(c.inn || '—') +
-        '<br>Доставка: ' + esc(c.address || '—') +
-        ((c.contract || c.contractNumber) ? '<br>Договор: ' + [c.contract, c.contractNumber ? '№ ' + c.contractNumber : '']
-          .filter(Boolean).map(esc).join(', ') : '') + '</div>' +
       (o.comment ? '<div class="warn" style="margin-top:10px"><b>Комментарий менеджера:</b> ' + esc(o.comment) + '</div>' : '') +
     '</div>' +
     '<div class="pad">' +
