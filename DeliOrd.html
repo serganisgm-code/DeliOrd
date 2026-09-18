@@ -340,7 +340,7 @@ function render() {
 /* ============================================================ вход ======== */
 
 function loginScreen() {
-  const groups = Object.keys(ROLES).map(r => {
+  const groups = ['admin', 'manager', 'warehouse', 'customer'].map(r => {
     const list = db.users.filter(u => u.role === r);
     if (!list.length) return '';
     return '<div class="meta" style="margin:12px 0 4px">' + ROLES[r] + '</div>' +
@@ -582,12 +582,63 @@ function parseCatalogCsv(text) {
 
     const man = byName(db.manufacturers, manName);
     const article = idx.article >= 0 ? (r[idx.article] || '').trim() : '';
-    const existing = db.catalog.find(p => p.code === code);
+    const existing = db.catalog.find(p => p.code === code && !p.archived);
     const data = { name, code, article, unitId: unit.id };
     if (man) data.manufacturerId = man.id; else data.newManufacturerName = manName;
 
     return { status: existing ? 'update' : 'new', line, existingId: existing ? existing.id : null, data };
   });
+}
+
+function catalogOverwritePlan(items) {
+  const ok = items.filter(x => x.status !== 'error');
+  const fileCodes = new Set(ok.map(x => x.data.code));
+  const fileMans = new Set(ok.map(x =>
+    (x.data.newManufacturerName || byId(db.manufacturers, x.data.manufacturerId).name || '').toLowerCase()));
+  const usedIds = new Set();
+  db.orders.forEach(o => o.items.forEach(i => usedIds.add(i.productId)));
+  const gone = db.catalog.filter(p => !fileCodes.has(p.code));
+  const archive = gone.filter(p => usedIds.has(p.id));
+  const remove = gone.filter(p => !usedIds.has(p.id));
+  const keepManIds = new Set(archive.map(p => p.manufacturerId));
+  const mansGone = db.manufacturers.filter(m => !fileMans.has(m.name.toLowerCase()));
+  const mansArchive = mansGone.filter(m => keepManIds.has(m.id));
+  const mansRemove = mansGone.filter(m => !keepManIds.has(m.id));
+  return { ok, archive, remove, mansArchive, mansRemove };
+}
+
+function unarchiveUsedMans() {
+  db.manufacturers.forEach(m => {
+    if (m.archived && db.catalog.some(p => !p.archived && p.manufacturerId === m.id)) delete m.archived;
+  });
+}
+
+const activeMans = () => db.manufacturers.filter(m => !m.archived);
+
+function applyCatalogOverwrite(items) {
+  const plan = catalogOverwritePlan(items);
+  const removeIds = new Set(plan.remove.map(p => p.id));
+  const archiveIds = new Set(plan.archive.map(p => p.id));
+  const mansRemoveIds = new Set(plan.mansRemove.map(m => m.id));
+  const mansArchiveIds = new Set(plan.mansArchive.map(m => m.id));
+  db.catalog = db.catalog.filter(p => !removeIds.has(p.id));
+  db.catalog.forEach(p => { if (archiveIds.has(p.id)) p.archived = true; });
+  db.manufacturers = db.manufacturers.filter(m => !mansRemoveIds.has(m.id));
+  db.manufacturers.forEach(m => { if (mansArchiveIds.has(m.id)) m.archived = true; });
+  const manId = name => {
+    let m = db.manufacturers.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (!m) { m = { id: uid(), name, inn: '', region: '', note: '' }; db.manufacturers.push(m); }
+    return m.id;
+  };
+  plan.ok.forEach(x => {
+    const data = Object.assign({}, x.data);
+    if (data.newManufacturerName) { data.manufacturerId = manId(data.newManufacturerName); delete data.newManufacturerName; }
+    const existing = db.catalog.find(p => p.code === data.code);
+    if (existing) { Object.assign(existing, data); delete existing.archived; }
+    else db.catalog.push(Object.assign({ id: uid() }, data));
+  });
+  unarchiveUsedMans();
+  return plan;
 }
 
 function parseUsersCsv(text) {
@@ -627,10 +678,11 @@ function parseUsersCsv(text) {
 function catalogBook() {
   const q = (state.q || '').toLowerCase();
   const list = db.catalog
+    .filter(p => !p.archived)
     .filter(p => state.mf ? p.manufacturerId === state.mf : true)
     .filter(p => (p.name + p.article + p.code + manName(p)).toLowerCase().includes(q));
 
-  const opts = '<option value="">Все производители</option>' + db.manufacturers.map(m =>
+  const opts = '<option value="">Все производители</option>' + activeMans().map(m =>
     '<option value="' + m.id + '"' + (state.mf === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('');
 
   const rows = list.map(p =>
@@ -659,7 +711,7 @@ function producersBook() {
   return '<div class="row"><h2 class="page">Справочник производителей</h2>' +
     '<button class="btn primary spacer" data-act="newman">+ Добавить</button></div>' +
     '<p class="hint">Продукция ссылается на производителя: переименование меняет его во всех карточках и в выгрузке.</p>' +
-    '<div class="card list">' + db.manufacturers.map(m =>
+    '<div class="card list">' + activeMans().map(m =>
       '<div class="item"><div class="grow"><div class="name">' + esc(m.name) + '</div>' +
       '<div class="meta">ИНН ' + esc(m.inn || '—') + (m.region ? ' · ' + esc(m.region) : '') + '</div>' +
       '<div class="meta">Позиций продукции: ' + used(m.id) + (m.note ? ' · ' + esc(m.note) : '') + '</div></div>' +
@@ -859,11 +911,12 @@ function modalHtml() {
     const upd = m.items.filter(x => x.status === 'update').length;
     const newMans = [...new Map(ok.filter(x => x.data.newManufacturerName)
       .map(x => [x.data.newManufacturerName.toLowerCase(), x.data.newManufacturerName])).values()];
+    const plan = catalogOverwritePlan(m.items);
     return box('<div class="head"><h3>Импорт продукции из файла</h3></div>' +
       '<div class="body"><p class="hint">Файл: ' + esc(m.name) + '</p>' +
       '<div class="grid g3">' +
         '<div class="stat"><b>' + news + '</b>новых позиций</div>' +
-        '<div class="stat"><b>' + upd + '</b>обновится по коду</div>' +
+        '<div class="stat"><b>' + upd + '</b>уже есть (совпал код)</div>' +
         '<div class="stat"><b' + (bad.length ? ' style="color:#b91c1c"' : '') + '>' + bad.length + '</b>с ошибками</div>' +
       '</div>' +
       (newMans.length ? '<p class="hint" style="margin-top:12px">Будут добавлены в справочник производителей: ' +
@@ -871,8 +924,15 @@ function modalHtml() {
       (bad.length ? '<div class="warn" style="margin-top:12px">' +
         bad.slice(0, 10).map(x => 'Строка ' + x.line + ': ' + esc(x.message)).join('<br>') +
         (bad.length > 10 ? '<br>… и ещё ' + (bad.length - 10) : '') + '</div>' : '') +
+      '<div class="warn" style="margin-top:12px"><b>Перезаписать</b> — справочники продукции и производителей заменяются содержимым файла. ' +
+        'Будет удалено позиций: ' + plan.remove.length + ', производителей: ' + plan.mansRemove.length + '.' +
+        (plan.archive.length ? ' Позиций, которых нет в файле, но которые есть в заявках: ' + plan.archive.length +
+          (plan.mansArchive.length ? ' (и их производителей: ' + plan.mansArchive.length + ')' : '') +
+          ' — они скроются из справочников и подбора, а в заявках останутся.' : '') + '</div>' +
+      '<p class="hint" style="margin-top:12px"><b>Добавить</b> — добавятся только новые позиции, существующие останутся как есть.</p>' +
       '</div>' +
-      '<div class="foot"><button class="btn primary" data-act="applyimport"' + (ok.length ? '' : ' disabled') + '>Импортировать ' + ok.length + '</button>' +
+      '<div class="foot"><button class="btn primary" data-act="applyimport" data-v="overwrite"' + (ok.length ? '' : ' disabled') + '>Перезаписать (' + ok.length + ')</button>' +
+      '<button class="btn primary" data-act="applyimport" data-v="add"' + (news ? '' : ' disabled') + '>Добавить (' + news + ')</button>' +
       '<button class="btn" data-act="closemodal">Отмена</button></div>');
   }
 
@@ -885,14 +945,17 @@ function modalHtml() {
       '<div class="body"><p class="hint">Файл: ' + esc(m.name) + '. Роль импортированных — «Заказчик».</p>' +
       '<div class="grid g3">' +
         '<div class="stat"><b>' + news + '</b>новых</div>' +
-        '<div class="stat"><b>' + upd + '</b>обновится по ИНН</div>' +
+        '<div class="stat"><b>' + upd + '</b>уже есть (совпал ИНН)</div>' +
         '<div class="stat"><b' + (bad.length ? ' style="color:#b91c1c"' : '') + '>' + bad.length + '</b>с ошибками</div>' +
       '</div>' +
       (bad.length ? '<div class="warn" style="margin-top:12px">' +
         bad.slice(0, 10).map(x => 'Строка ' + x.line + ': ' + esc(x.message)).join('<br>') +
         (bad.length > 10 ? '<br>… и ещё ' + (bad.length - 10) : '') + '</div>' : '') +
+      '<p class="hint" style="margin-top:12px"><b>Перезаписать</b> — заказчики с совпавшим ИНН получат данные из файла, новые добавятся. ' +
+        '<b>Добавить</b> — добавятся только новые заказчики, существующие останутся как есть.</p>' +
       '</div>' +
-      '<div class="foot"><button class="btn primary" data-act="applyimportusers"' + (ok.length ? '' : ' disabled') + '>Импортировать ' + ok.length + '</button>' +
+      '<div class="foot"><button class="btn primary" data-act="applyimportusers" data-v="overwrite"' + (ok.length ? '' : ' disabled') + '>Перезаписать (' + ok.length + ')</button>' +
+      '<button class="btn primary" data-act="applyimportusers" data-v="add"' + (news ? '' : ' disabled') + '>Добавить (' + news + ')</button>' +
       '<button class="btn" data-act="closemodal">Отмена</button></div>');
   }
 
@@ -970,11 +1033,12 @@ function pickerHtml() {
 
   const q = (m.q || '').toLowerCase();
   const list = db.catalog
+    .filter(p => !p.archived)
     .filter(p => m.mf ? p.manufacturerId === m.mf : true)
     .filter(p => (p.name + p.article + p.code + (m.mf ? '' : manName(p))).toLowerCase().includes(q));
   const inOrder = o.items.map(i => i.productId);
 
-  const opts = '<option value="">Все производители</option>' + db.manufacturers.map(x =>
+  const opts = '<option value="">Все производители</option>' + activeMans().map(x =>
     '<option value="' + x.id + '"' + (m.mf === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
 
   return '<div class="head"><input type="text" id="pickSearch" placeholder="' +
@@ -1006,7 +1070,7 @@ function productForm(p) {
     draft: Object.assign({ name:'', code:'', article:'', unitId:'', manufacturerId:'' }, p || {}),
     fields: [
       { k:'name', label:'Номенклатура' },
-      { k:'manufacturerId', label:'Производитель', type:'select', options: db.manufacturers },
+      { k:'manufacturerId', label:'Производитель', type:'select', options: activeMans() },
       { k:'unitId', label:'Единица хранения', type:'select', options: db.units },
       { k:'article', label:'Артикул' },
       { k:'code', label:'Код для поиска' }
@@ -1182,10 +1246,13 @@ document.addEventListener('click', ev => {
       state.modal = { kind:'picker', mf:'', q:'', chosen:null, qty:'', qtyLabel: pm.ordered ? 'Заказать' : 'Подобрано, факт' };
       render(); setTimeout(() => { const s = document.getElementById('pickSearch'); if (s) s.focus(); }, 0); return;
     }
-    case 'choose':
+    case 'choose': {
+      const list = document.querySelector('.modal .body');
+      state.modal.scroll = list ? list.scrollTop : 0;
       state.modal.chosen = v; state.modal.qty = '';
       render(); setTimeout(() => { const q = document.getElementById('qtyInput'); if (q) q.focus(); }, 0); return;
-    case 'pickerback': state.modal.chosen = null; render(); return;
+    }
+    case 'pickerback': state.modal.chosen = null; render(); returnToPickerList(state.modal.scroll); return;
     case 'addpick': {
       const m = state.modal, qty = num(m.qty);
       if (!(qty > 0)) { toast('Укажите количество больше нуля'); return; }
@@ -1193,9 +1260,9 @@ document.addEventListener('click', ev => {
       o.items.push({ id: uid(), productId: m.chosen,
         ordered: pm.ordered ? qty : 0, fact: pm.ordered ? null : qty });
       touch(o);
-      m.chosen = null; m.qty = ''; m.q = '';
+      m.chosen = null; m.qty = '';
       commit();
-      setTimeout(() => { const s = document.getElementById('pickSearch'); if (s) s.focus(); }, 0);
+      returnToPickerList(m.scroll);
       return;
     }
 
@@ -1290,7 +1357,14 @@ document.addEventListener('click', ev => {
     }
     case 'importcatalog': document.getElementById('importCatalogInput').click(); return;
     case 'applyimport': {
-      const items = state.modal.items.filter(x => x.status !== 'error');
+      if (v === 'overwrite') {
+        const plan = applyCatalogOverwrite(state.modal.items);
+        state.modal = null;
+        toast('Справочник заменён: загружено ' + plan.ok.length + ', удалено ' + plan.remove.length +
+          (plan.archive.length ? ', скрыто (есть в заявках) ' + plan.archive.length : ''));
+        commit(); return;
+      }
+      const items = state.modal.items.filter(x => x.status === 'new');
       const manIds = {};
       items.forEach(x => {
         const newName = x.data.newManufacturerName;
@@ -1305,17 +1379,15 @@ document.addEventListener('click', ev => {
         x.data.manufacturerId = manIds[key];
         delete x.data.newManufacturerName;
       });
-      items.forEach(x => {
-        if (x.status === 'update') Object.assign(prod(x.existingId), x.data);
-        else db.catalog.push(Object.assign({ id: uid() }, x.data));
-      });
+      items.forEach(x => db.catalog.push(Object.assign({ id: uid() }, x.data)));
+      unarchiveUsedMans();
       state.modal = null;
-      toast('Импортировано позиций: ' + items.length);
+      toast('Добавлено позиций: ' + items.length);
       commit(); return;
     }
     case 'importusers': document.getElementById('importUsersInput').click(); return;
     case 'applyimportusers': {
-      const items = state.modal.items.filter(x => x.status !== 'error');
+      const items = state.modal.items.filter(x => v === 'add' ? x.status === 'new' : x.status !== 'error');
       items.forEach(x => {
         if (x.status === 'update') Object.assign(byId(db.users, x.existingId), x.data);
         else db.users.push(Object.assign({ id: uid() }, x.data));
@@ -1433,6 +1505,15 @@ document.addEventListener('change', ev => {
 });
 
 /* частичная перерисовка, чтобы не терять курсор в полях поиска */
+
+function returnToPickerList(scroll) {
+  const list = document.querySelector('.modal .body');
+  if (list) list.scrollTop = scroll || 0;
+  setTimeout(() => {
+    const s = document.getElementById('pickSearch');
+    if (s) { s.focus({ preventScroll: true }); s.select(); }
+  }, 0);
+}
 
 function repaintPicker() {
   const modal = document.querySelector('.modal');
