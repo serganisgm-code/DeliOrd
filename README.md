@@ -27,6 +27,7 @@ app/deliord.jsx         версия на React для сборки через V
 server/                 серверная часть: Express + SQLite, схема БД, описание API
 deploy/                 боевой стенд: Caddy, systemd, установка и обновление
 docs/README-windows.md  инструкция по тестовому запуску в Windows
+docs/user-guide.md      описание работы программы: роли, статусы, справочники, выгрузки
 CLAUDE.md               инструкция для Claude Code: устройство, git, выкладка
 ```
 
