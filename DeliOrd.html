@@ -1261,6 +1261,8 @@ document.addEventListener('click', ev => {
         ordered: pm.ordered ? qty : 0, fact: pm.ordered ? null : qty });
       touch(o);
       m.chosen = null; m.qty = '';
+      // поиск очищается; прокрутка отфильтрованного списка к полному не подходит — с начала
+      if (m.q) { m.q = ''; m.scroll = 0; }
       commit();
       returnToPickerList(m.scroll);
       return;
