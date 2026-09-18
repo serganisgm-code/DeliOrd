@@ -415,10 +415,12 @@ function ordersScreen() {
 function orderPerms(o) {
   const u = me();
   const admin = u.role === 'admin';
+  const draftEditor = o.status === 'draft' &&
+    (u.role === 'manager' || (u.role === 'customer' && o.customerId === u.id));
   return {
     admin: admin,
-    header: admin || (u.role === 'customer' && o.customerId === u.id && o.status === 'draft'),
-    ordered: admin || (u.role === 'customer' && o.customerId === u.id && o.status === 'draft'),
+    header: admin || draftEditor,
+    ordered: admin || draftEditor,
     fact: admin || (u.role === 'warehouse' && ['picking','rejected'].includes(o.status))
       || (u.role === 'manager' && o.status === 'picked')
   };
@@ -458,9 +460,9 @@ function orderScreen() {
   }).join('') : '<div class="empty" style="margin-top:10px">Пусто. Добавьте позиции из справочника продукции.</div>';
 
   const acts = [];
-  if (isRole('customer','admin') && o.status === 'draft')
+  if (isRole('customer','manager','admin') && o.status === 'draft')
     acts.push(btn('primary','submit','Отправить на склад', !o.items.length));
-  if (isRole('customer','admin') && o.status === 'submitted')
+  if (isRole('customer','manager','admin') && o.status === 'submitted')
     acts.push(btn('','withdraw','Отозвать'));
   if (isRole('warehouse','admin') && ['submitted','confirmed'].includes(o.status))
     acts.push(btn('dark','take','Взять в подбор'));
@@ -902,6 +904,14 @@ function modalHtml() {
       '<div class="foot"><button class="btn" data-act="closemodal">Понятно</button></div>');
   }
 
+  if (m.kind === 'reject') {
+    return box('<div class="head"><h3>Вернуть заявку на склад</h3></div>' +
+      '<div class="body"><label class="f"><span>Что исправить на складе?</span>' +
+      '<textarea id="rejectComment" style="height:90px"></textarea></label></div>' +
+      '<div class="foot"><button class="btn danger" data-act="applyreject">Вернуть на склад</button>' +
+      '<button class="btn" data-act="closemodal">Отмена</button></div>');
+  }
+
   if (m.kind === 'confirm') {
     return box('<div class="head"><h3>Подтверждение</h3></div>' +
       '<div class="body"><p class="hint">' + esc(m.message) + '</p></div>' +
@@ -1145,10 +1155,14 @@ document.addEventListener('click', ev => {
       ord.status = 'picked'; touch(ord); toast('Подбор завершён'); commit(); return;
     }
     case 'approve': o.status = 'approved'; touch(o); toast('Заявка проверена'); commit(); return;
-    case 'reject': {
-      const t = prompt('Что исправить на складе?');
-      if (t === null) return;
-      o.status = 'rejected'; o.comment = t; touch(o); toast('Заявка возвращена на склад'); commit(); return;
+    case 'reject':
+      state.modal = { kind: 'reject' }; render();
+      setTimeout(() => { const t = document.getElementById('rejectComment'); if (t) t.focus(); }, 0);
+      return;
+    case 'applyreject': {
+      const t = document.getElementById('rejectComment');
+      o.status = 'rejected'; o.comment = t ? t.value.trim() : ''; touch(o);
+      state.modal = null; toast('Заявка возвращена на склад'); commit(); return;
     }
     case 'reopen': o.status = 'approved'; touch(o); commit(); return;
     case 'delorder':
