@@ -462,7 +462,7 @@ function orderScreen() {
   const acts = [];
   if (isRole('customer','manager','admin') && o.status === 'draft')
     acts.push(btn('primary','submit','Отправить на склад', !o.items.length));
-  if (isRole('customer','manager','admin') && o.status === 'submitted')
+  if (isRole('customer','admin') && o.status === 'submitted')
     acts.push(btn('','withdraw','Отозвать'));
   if (isRole('warehouse','admin') && ['submitted','confirmed'].includes(o.status))
     acts.push(btn('dark','take','Взять в подбор'));
@@ -1205,7 +1205,9 @@ document.addEventListener('click', ev => {
 
     /* --- заявка --- */
     case 'submit': o.status = 'submitted'; touch(o); toast('Заявка отправлена на склад'); commit(); return;
-    case 'withdraw': o.status = 'draft'; touch(o); toast('Заявка отозвана'); commit(); return;
+    case 'withdraw':
+      if (!isRole('customer','admin')) { toast('Отозвать заявку может только заказчик'); return; }
+      o.status = 'draft'; touch(o); toast('Заявка отозвана'); commit(); return;
     case 'take': o.status = 'picking'; touch(o); toast('Заявка взята в подбор'); commit(); return;
     case 'factall': o.items.forEach(i => { if (i.fact === null || i.fact === '') i.fact = i.ordered; }); touch(o); commit(); return;
     case 'finish': {
@@ -1431,7 +1433,9 @@ document.addEventListener('change', ev => {
   if (act === 'qty') {
     const it = o.items.find(i => i.id === el.dataset.v);
     const field = el.dataset.field;
-    it[field] = el.value === '' ? (field === 'fact' ? null : 0) : Number(el.value);
+    const v = el.value === '' ? (field === 'fact' ? null : 0) : Number(el.value);
+    if (field === 'fact' && v < 0 && isRole('warehouse')) { toast('Факт не может быть отрицательным'); render(); return; }
+    it[field] = v;
     touch(o); commit();
   }
   if (act === 'shipdate') { o.date = el.value; touch(o); commit(); }
