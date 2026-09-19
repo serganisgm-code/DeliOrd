@@ -147,10 +147,10 @@ function seed() {
     { id:'m5', name:'ГК «Черкизово»', inn:'7718118413', region:'Россия, Москва', note:'' }
   ];
   const units = [
-    { id:'u-kg', name:'кг', note:'Килограмм' },
-    { id:'u-sht', name:'шт', note:'Штука' },
-    { id:'u-upak', name:'упак', note:'Упаковка' },
-    { id:'u-yash', name:'ящ', note:'Ящик' }
+    { id:'u-kg', name:'кг', note:'Килограмм', mult:'' },
+    { id:'u-sht', name:'шт', note:'Штука', mult:1 },
+    { id:'u-upak', name:'упак', note:'Упаковка', mult:1 },
+    { id:'u-yash', name:'ящ', note:'Ящик', mult:1 }
   ];
   const rows = [
     ['Колбаса «Докторская» ГОСТ','u-kg','m1','ART-1001','10001'],
@@ -212,6 +212,20 @@ const plusDays = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10
 const byId = (arr, id) => arr.find(x => x.id === id) || {};
 const prod = id => byId(db.catalog, id);
 const unitName = p => byId(db.units, p.unitId).name || '';
+const unitMult = p => num(byId(db.units, p.unitId).mult);   // 0 — кратность не задана
+const fmtQ = x => String(+x.toFixed(6)).replace('.', ',');
+const multHint = p => unitMult(p) ? ' · кратно ' + fmtQ(unitMult(p)) : '';
+
+// количество должно делиться на кратность единицы хранения; 0 и пусто допустимы
+function multError(p, qty) {
+  const m = unitMult(p);
+  if (!(m > 0) || !qty) return null;
+  const k = Math.round(qty / m * 1e6) / 1e6;
+  if (Number.isInteger(k)) return null;
+  const lo = Math.floor(k) * m, hi = Math.ceil(k) * m;
+  return 'Количество должно быть кратно ' + fmtQ(m) + ' ' + unitName(p) + ' — подойдёт ' +
+    (lo > 0 ? fmtQ(lo) + ' или ' : '') + fmtQ(hi);
+}
 const manName  = p => byId(db.manufacturers, p.manufacturerId).name || '—';
 const customerOf = o => byId(db.users, o.customerId);
 const contractLine = u => (u.contract || u.contractNumber)
@@ -266,6 +280,7 @@ function migrate(d) {
       p.unitId = f ? f.id : ''; delete p.unit;
     });
   }
+  d.units.forEach(u => { if (u.mult === undefined) u.mult = ''; });
   delete d.types;
   d.catalog.forEach(p => { delete p.typeId; delete p.weight; });
   d.orders.forEach(o => { if (!o.updatedAt) o.updatedAt = nowIso(); delete o.time; });
@@ -445,15 +460,15 @@ function orderScreen() {
     return '<div style="padding:12px 0;border-top:1px solid #efedeb' + (missing ? ';background:#fef2f2' : '') + '">' +
       '<div class="row" style="align-items:flex-start">' +
         '<div class="grow"><div class="name">' + esc(p.name) + '</div>' +
-        '<div class="meta">' + esc(p.code) + ' · ' + esc(p.article) + ' · ' + esc(manName(p)) + ' · ' + esc(unitName(p)) + '</div></div>' +
+        '<div class="meta">' + esc(p.code) + ' · ' + esc(p.article) + ' · ' + esc(manName(p)) + ' · ' + esc(unitName(p)) + esc(multHint(p)) + '</div></div>' +
         (canAdd ? '<button class="btn mini danger" data-act="delitem" data-v="' + it.id + '">удалить</button>' : '') +
       '</div>' +
       '<div class="grid g2" style="max-width:380px;margin-top:8px;grid-template-columns:1fr 1fr">' +
         '<label class="f"><span>Заказано, ' + esc(unitName(p)) + '</span>' +
-          '<input type="number" min="0" step="0.01" value="' + it.ordered + '" ' +
+          '<input type="number" min="0" step="' + (unitMult(p) || 0.01) + '" value="' + it.ordered + '" ' +
           (pm.ordered ? '' : 'disabled ') + 'data-act="qty" data-v="' + it.id + '" data-field="ordered"></label>' +
         '<label class="f"><span>Факт, ' + esc(unitName(p)) + '</span>' +
-          '<input type="number" min="0" step="0.01" class="' + (missing ? 'missing' : diff ? 'diff' : '') + '" placeholder="—" value="' +
+          '<input type="number" min="0" step="' + (unitMult(p) || 0.01) + '" class="' + (missing ? 'missing' : diff ? 'diff' : '') + '" placeholder="—" value="' +
           (it.fact === null ? '' : it.fact) + '" ' + (pm.fact ? '' : 'disabled ') +
           'data-act="qty" data-v="' + it.id + '" data-field="fact"></label>' +
       '</div></div>';
@@ -526,7 +541,7 @@ function refsScreen() {
   let body = '';
   if (state.book === 'catalog') body = catalogBook();
   if (state.book === 'producers') body = producersBook();
-  if (state.book === 'classifiers') body = simpleBook('units','Единицы хранения','Подставляются в карточку продукции и в колонки количества.');
+  if (state.book === 'classifiers') body = simpleBook('units','Единицы хранения','Подставляются в карточку продукции и в колонки количества. Кратность ограничивает вводимое количество: при кратности 6 можно указать 6, 12, 18… Пустая кратность — любое количество.');
   if (state.book === 'users') body = usersBook();
   return nav + body;
 }
@@ -727,7 +742,8 @@ function simpleBook(book, title, hint) {
     '<p class="hint">' + hint + '</p>' +
     '<div class="card list">' + db[book].map(x =>
       '<div class="item"><div class="grow"><div class="name">' + esc(x.name) + '</div>' +
-      '<div class="meta">' + (x.note ? esc(x.note) + ' · ' : '') + 'позиций продукции: ' + used(x.id) + '</div></div>' +
+      '<div class="meta">' + (x.note ? esc(x.note) + ' · ' : '') + (num(x.mult) ? 'кратность ' + fmtQ(num(x.mult)) + ' · ' : '') +
+        'позиций продукции: ' + used(x.id) + '</div></div>' +
       '<button class="btn mini" data-act="editsimple" data-v="' + book + ':' + x.id + '">правка</button> ' +
       '<button class="btn mini danger" data-act="delsimple" data-v="' + book + ':' + x.id + '">×</button></div>').join('') +
     '</div>';
@@ -1023,9 +1039,9 @@ function pickerHtml() {
       '<button class="x spacer" data-act="closemodal">×</button></div>' +
       '<div class="body"><div class="name" style="font-size:16px">' + esc(p.name) + '</div>' +
       '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + '</div>' +
-      '<div class="meta">' + esc(manName(p)) + ' · ' + esc(unitName(p)) + '</div>' +
+      '<div class="meta">' + esc(manName(p)) + ' · ' + esc(unitName(p)) + esc(multHint(p)) + '</div>' +
       '<label class="f" style="max-width:190px;margin-top:16px"><span>' + m.qtyLabel + ', ' + esc(unitName(p)) + '</span>' +
-      '<input type="number" min="0" step="0.01" id="qtyInput" value="' + (m.qty || '') + '" data-act="pickqty"></label>' +
+      '<input type="number" min="0" step="' + (unitMult(p) || 0.01) + '" id="qtyInput" value="' + (m.qty || '') + '" data-act="pickqty"></label>' +
       '</div>' +
       '<div class="foot"><button class="btn primary" data-act="addpick">Добавить в заявку</button>' +
       '<button class="btn" data-act="pickerback">Отмена</button></div>';
@@ -1106,10 +1122,14 @@ function manForm(m) {
 function simpleForm(book, item) {
   openForm({
     title: item ? 'Изменить запись' : 'Новая запись',
-    draft: Object.assign({ name:'', note:'' }, item || {}),
-    fields: [ { k:'name', label:'Наименование' }, { k:'note', label:'Расшифровка' } ],
+    draft: Object.assign({ name:'', note:'', mult:'' }, item || {}),
+    fields: [ { k:'name', label:'Наименование' }, { k:'note', label:'Расшифровка' },
+              { k:'mult', label:'Кратность', type:'number' } ],
     save: d => {
       if (!d.name.trim()) return 'Укажите наименование';
+      const mult = String(d.mult == null ? '' : d.mult).trim().replace(',', '.');
+      if (mult !== '' && !(Number(mult) > 0)) return 'Кратность — число больше нуля, либо оставьте поле пустым';
+      d.mult = mult === '' ? '' : Number(mult);
       if (db[book].some(x => x.id !== d.id && x.name.toLowerCase() === d.name.trim().toLowerCase()))
         return 'Такая запись уже есть';
       if (d.id) Object.assign(byId(db[book], d.id), d);
@@ -1258,6 +1278,8 @@ document.addEventListener('click', ev => {
     case 'addpick': {
       const m = state.modal, qty = num(m.qty);
       if (!(qty > 0)) { toast('Укажите количество больше нуля'); return; }
+      const me = multError(prod(m.chosen), qty);
+      if (me) { toast(me); return; }
       const pm = orderPerms(o);
       o.items.push({ id: uid(), productId: m.chosen,
         ordered: pm.ordered ? qty : 0, fact: pm.ordered ? null : qty });
@@ -1435,6 +1457,8 @@ document.addEventListener('change', ev => {
     const field = el.dataset.field;
     const v = el.value === '' ? (field === 'fact' ? null : 0) : Number(el.value);
     if (field === 'fact' && v < 0 && isRole('warehouse')) { toast('Факт не может быть отрицательным'); render(); return; }
+    const me = multError(prod(it.productId), v);
+    if (me) { toast(me); render(); return; }
     it[field] = v;
     touch(o); commit();
   }
