@@ -777,7 +777,7 @@ function usersBook() {
 
 /* ============================================================ выгрузка ==== */
 
-function exportRows(date, status, filterField) {
+function exportRows(date, status, filterField, withContract) {
   const out = [];
   db.orders.filter(o => o.date === date && o.status === status).forEach(o => {
     const c = customerOf(o);
@@ -785,18 +785,21 @@ function exportRows(date, status, filterField) {
       const filterQty = num(filterField === 'fact' ? it.fact : it.ordered);
       if (filterQty <= 0) return;
       const p = prod(it.productId), m = byId(db.manufacturers, p.manufacturerId);
-      out.push([fmtDate(o.date), fmtDT(o.updatedAt), o.number, c.org, c.inn, c.address,
-        p.code, p.article, p.name, m.name || '', m.inn || '', unitName(p),
-        num(it.ordered).toFixed(3).replace('.', ','), num(it.fact).toFixed(3).replace('.', ',')]);
+      out.push([fmtDate(o.date), fmtDT(o.updatedAt), o.number, c.org, c.inn]
+        .concat(withContract ? [c.contract || ''] : [])
+        .concat([c.address, p.code, p.article, p.name, m.name || '', m.inn || '', unitName(p),
+          num(it.ordered).toFixed(3).replace('.', ','), num(it.fact).toFixed(3).replace('.', ',')]));
     });
   });
   return out;
 }
 
-function exportCsv(date, status, filterField) {
-  const head = ['Дата','ИзмененаЗаявка','НомерЗаявки','Контрагент','ИНН','АдресДоставки','Код','Артикул',
-    'Номенклатура','Производитель','ИННПроизводителя','ЕдИзм','Заказано','Факт'];
-  return [head].concat(exportRows(date, status, filterField))
+function exportCsv(date, status, filterField, withContract) {
+  const head = ['Дата','ИзмененаЗаявка','НомерЗаявки','Контрагент','ИНН']
+    .concat(withContract ? ['ДоговорСКонтрагентом'] : [])
+    .concat(['АдресДоставки','Код','Артикул',
+      'Номенклатура','Производитель','ИННПроизводителя','ЕдИзм','Заказано','Факт']);
+  return [head].concat(exportRows(date, status, filterField, withContract))
     .map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(';'))
     .join('\r\n');
 }
@@ -834,7 +837,7 @@ function exportScreen() {
 
     '<div style="margin-top:20px"><b style="font-size:17px">Выгрузка заказов в 1С УТ</b></div>' +
     '<p class="hint" style="margin-top:6px">Выгружает заявки на выбранную дату со статусом «Отправлена». ' +
-    'В файл попадает только номенклатура, где указано «Заказано». В файле — колонки и «Заказано», и «Факт». После выгрузки статус заявок меняется с «Отправлена» на «Подтверждена».</p>' +
+    'В файл попадает только номенклатура, где указано «Заказано». В файле — договор с контрагентом и колонки и «Заказано», и «Факт». После выгрузки статус заявок меняется с «Отправлена» на «Подтверждена».</p>' +
     '<div class="card pad">' +
       '<div class="row">' +
         '<button class="btn primary" data-act="dopick"' + (submitted.length ? '' : ' disabled') + '>Выгрузить файл</button>' +
@@ -1349,12 +1352,12 @@ document.addEventListener('click', ev => {
       commit(); return;
     }
     case 'showpick':
-      state.pickPreview = exportCsv(state.exportDate, 'submitted', 'ordered') || 'Нет данных'; render(); return;
+      state.pickPreview = exportCsv(state.exportDate, 'submitted', 'ordered', true) || 'Нет данных'; render(); return;
     case 'dopick': {
       const d = state.exportDate;
       const list = db.orders.filter(x => x.date === d && x.status === 'submitted');
       if (!list.length) { toast('На эту дату нет отправленных заявок'); return; }
-      downloadText(exportCsv(d, 'submitted', 'ordered'), 'Deliord_Zakaz_' + fileStamp() + '.csv', 'text/csv', true);
+      downloadText(exportCsv(d, 'submitted', 'ordered', true), 'Deliord_Zakaz_' + fileStamp() + '.csv', 'text/csv', true);
       list.forEach(x => { x.status = 'confirmed'; touch(x); });
       commit(); return;
     }
