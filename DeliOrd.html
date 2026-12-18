@@ -61,6 +61,7 @@
 
   .badge { display: inline-block; border-radius: 4px; padding: 1px 8px; font-size: 12px; font-weight: 600; }
   .st-draft{background:#e7e5e4;color:#44403c} .st-submitted{background:#e0f2fe;color:#075985}
+  .st-confirmed{background:#cffafe;color:#155e75}
   .st-picking{background:#fef3c7;color:#92400e} .st-picked{background:#e0e7ff;color:#3730a3}
   .st-approved{background:#d1fae5;color:#065f46} .st-exported{background:var(--accent);color:#fff}
   .st-rejected{background:#fee2e2;color:#991b1b}
@@ -104,6 +105,8 @@
   pre.dump { background: #1c1917; color: #e7e5e4; padding: 10px; border-radius: 6px; max-height: 320px;
              overflow: auto; font-size: 12px; margin: 0; }
   .diff { border-color: #d97706 !important; background: #fffbeb; }
+  .missing { border-color: #dc2626 !important; background: #fef2f2; }
+  .alert-bang { color: #dc2626; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -118,6 +121,7 @@ const KEY = 'deliord_db_v1';
 const STATUS = {
   draft:     'Черновик',
   submitted: 'Отправлена',
+  confirmed: 'Подтверждена',
   picking:   'В подборе',
   picked:    'Подобрана',
   approved:  'Проверена',
@@ -143,39 +147,28 @@ function seed() {
     { id:'m5', name:'ГК «Черкизово»', inn:'7718118413', region:'Россия, Москва', note:'' }
   ];
   const units = [
-    { id:'u-kg', name:'кг', note:'Килограмм' },
-    { id:'u-sht', name:'шт', note:'Штука' },
-    { id:'u-upak', name:'упак', note:'Упаковка' },
-    { id:'u-yash', name:'ящ', note:'Ящик' }
-  ];
-  const types = [
-    { id:'t1', name:'Вареная', note:'' },
-    { id:'t2', name:'Сосиски', note:'' },
-    { id:'t3', name:'Сардельки', note:'' },
-    { id:'t4', name:'Варено-копченая', note:'' },
-    { id:'t5', name:'Полукопченая', note:'' },
-    { id:'t6', name:'Сырокопченая', note:'' },
-    { id:'t7', name:'Ветчина', note:'' },
-    { id:'t8', name:'Деликатесы', note:'' },
-    { id:'t9', name:'Паштеты', note:'' }
+    { id:'u-kg', name:'кг', note:'Килограмм', mult:'' },
+    { id:'u-sht', name:'шт', note:'Штука', mult:1 },
+    { id:'u-upak', name:'упак', note:'Упаковка', mult:1 },
+    { id:'u-yash', name:'ящ', note:'Ящик', mult:1 }
   ];
   const rows = [
-    ['Колбаса «Докторская» ГОСТ','u-kg',0.5,'m1','t1','ART-1001','10001'],
-    ['Колбаса «Молочная»','u-kg',0.45,'m1','t1','ART-1002','10002'],
-    ['Сосиски «Сливочные»','u-kg',0.4,'m2','t2','ART-1010','10010'],
-    ['Шпикачки «Московские»','u-kg',0.5,'m2','t2','ART-1012','10012'],
-    ['Сардельки «Классические»','u-kg',0.6,'m2','t3','ART-1011','10011'],
-    ['Сервелат «Финский» в/к','u-kg',0.35,'m3','t4','ART-1020','10020'],
-    ['Колбаса «Краковская» п/к','u-kg',0.4,'m3','t5','ART-1021','10021'],
-    ['Колбаса «Брауншвейгская» с/к','u-kg',0.3,'m4','t6','ART-1030','10030'],
-    ['Ветчина «Классическая»','u-sht',0.5,'m5','t7','ART-1040','10040'],
-    ['Карбонад «Особый» к/в','u-kg',0.7,'m5','t8','ART-1041','10041'],
-    ['Грудинка «Домашняя» к/в','u-kg',0.6,'m4','t8','ART-1042','10042'],
-    ['Паштет печёночный','u-sht',0.2,'m3','t9','ART-1050','10050']
+    ['Колбаса «Докторская» ГОСТ','u-kg','m1','ART-1001','10001'],
+    ['Колбаса «Молочная»','u-kg','m1','ART-1002','10002'],
+    ['Сосиски «Сливочные»','u-kg','m2','ART-1010','10010'],
+    ['Шпикачки «Московские»','u-kg','m2','ART-1012','10012'],
+    ['Сардельки «Классические»','u-kg','m2','ART-1011','10011'],
+    ['Сервелат «Финский» в/к','u-kg','m3','ART-1020','10020'],
+    ['Колбаса «Краковская» п/к','u-kg','m3','ART-1021','10021'],
+    ['Колбаса «Брауншвейгская» с/к','u-kg','m4','ART-1030','10030'],
+    ['Ветчина «Классическая»','u-sht','m5','ART-1040','10040'],
+    ['Карбонад «Особый» к/в','u-kg','m5','ART-1041','10041'],
+    ['Грудинка «Домашняя» к/в','u-kg','m4','ART-1042','10042'],
+    ['Паштет печёночный','u-sht','m3','ART-1050','10050']
   ];
   const catalog = rows.map((r, i) => ({
-    id: 'p' + (i + 1), name: r[0], unitId: r[1], weight: r[2],
-    manufacturerId: r[3], typeId: r[4], article: r[5], code: r[6]
+    id: 'p' + (i + 1), name: r[0], unitId: r[1],
+    manufacturerId: r[2], article: r[3], code: r[4]
   }));
 
   const users = [
@@ -197,7 +190,7 @@ function seed() {
               {id:'i5',productId:'p11',ordered:15,fact:15} ] }
   ];
 
-  return { manufacturers, units, types, catalog, users, orders, counter: 2 };
+  return { manufacturers, units, catalog, users, orders, counter: 2 };
 }
 
 /* ========================================================= утилиты ======== */
@@ -219,30 +212,39 @@ const plusDays = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10
 const byId = (arr, id) => arr.find(x => x.id === id) || {};
 const prod = id => byId(db.catalog, id);
 const unitName = p => byId(db.units, p.unitId).name || '';
-const typeName = p => byId(db.types, p.typeId).name || '—';
+const unitMult = p => num(byId(db.units, p.unitId).mult);   // 0 — кратность не задана
+const fmtQ = x => String(+x.toFixed(6)).replace('.', ',');
+const multHint = p => unitMult(p) ? ' · кратно ' + fmtQ(unitMult(p)) : '';
+
+// количество должно делиться на кратность единицы хранения; 0 и пусто допустимы
+function multError(p, qty) {
+  const m = unitMult(p);
+  if (!(m > 0) || !qty) return null;
+  const k = Math.round(qty / m * 1e6) / 1e6;
+  if (Number.isInteger(k)) return null;
+  const lo = Math.floor(k) * m, hi = Math.ceil(k) * m;
+  return 'Количество должно быть кратно ' + fmtQ(m) + ' ' + unitName(p) + ' — подойдёт ' +
+    (lo > 0 ? fmtQ(lo) + ' или ' : '') + fmtQ(hi);
+}
 const manName  = p => byId(db.manufacturers, p.manufacturerId).name || '—';
 const customerOf = o => byId(db.users, o.customerId);
-
-function orderWeight(o) {
-  return o.items.reduce((s, it) => {
-    const p = prod(it.productId);
-    return s + num(it.fact === null ? it.ordered : it.fact) * num(p.weight);
-  }, 0);
-}
+const contractLine = u => (u.contract || u.contractNumber)
+  ? '<div class="meta">' + [u.contract, u.contractNumber ? 'номер договора ' + u.contractNumber : '']
+      .filter(Boolean).map(esc).join(' · ') + '</div>'
+  : '';
 
 function problems(o) {
-  const c = customerOf(o), list = [];
-  if (!c.inn) list.push('У заказчика не заполнен ИНН');
-  if (!c.address) list.push('У заказчика не указан адрес доставки');
+  const list = [];
   if (!o.date) list.push('Не указана дата отгрузки');
   if (!o.items.length) list.push('В заявке нет ни одной позиции');
   o.items.forEach(it => {
     const p = prod(it.productId);
     if (!num(it.ordered) && !num(it.fact)) list.push('«' + p.name + '»: нулевое количество');
-    if (it.fact === null || it.fact === '') list.push('«' + p.name + '»: не заполнен факт подбора');
   });
   return list;
 }
+
+const hasMissingFact = o => o.status === 'picked' && o.items.some(it => !num(it.fact));
 
 /* ================================================= состояние и хранение === */
 
@@ -256,7 +258,8 @@ let state = {
   date: '',
   modal: null,
   exportDate: new Date().toISOString().slice(0, 10),
-  exportPreview: ''
+  exportPreview: '',
+  pickPreview: ''
 };
 let toastTimer = null;
 
@@ -269,15 +272,17 @@ function migrate(d) {
       p.manufacturerId = m ? m.id : ''; delete p.manufacturer;
     });
   }
-  [['units','unit','unitId'], ['types','type','typeId']].forEach(([book, oldKey, idKey]) => {
-    if (d[book]) return;
-    const names = [...new Set(d.catalog.map(p => p[oldKey]).filter(Boolean))];
-    d[book] = names.map(n => ({ id: uid(), name: n, note: '' }));
+  if (!d.units) {
+    const names = [...new Set(d.catalog.map(p => p.unit).filter(Boolean))];
+    d.units = names.map(n => ({ id: uid(), name: n, note: '' }));
     d.catalog.forEach(p => {
-      const f = d[book].find(x => x.name === p[oldKey]);
-      p[idKey] = f ? f.id : ''; delete p[oldKey];
+      const f = d.units.find(x => x.name === p.unit);
+      p.unitId = f ? f.id : ''; delete p.unit;
     });
-  });
+  }
+  d.units.forEach(u => { if (u.mult === undefined) u.mult = ''; });
+  delete d.types;
+  d.catalog.forEach(p => { delete p.typeId; delete p.weight; });
   d.orders.forEach(o => { if (!o.updatedAt) o.updatedAt = nowIso(); delete o.time; });
   if (typeof d.counter !== 'number') d.counter = d.orders.length;
   return d;
@@ -350,14 +355,14 @@ function render() {
 /* ============================================================ вход ======== */
 
 function loginScreen() {
-  const groups = Object.keys(ROLES).map(r => {
+  const groups = ['admin', 'manager', 'warehouse', 'customer'].map(r => {
     const list = db.users.filter(u => u.role === r);
     if (!list.length) return '';
     return '<div class="meta" style="margin:12px 0 4px">' + ROLES[r] + '</div>' +
       '<div class="card list">' + list.map(u =>
         '<div class="item" style="cursor:pointer" data-act="login" data-v="' + u.id + '">' +
           '<div class="grow"><div class="name">' + esc(u.org || u.name) + '</div>' +
-          '<div class="meta">' + esc(u.name) + '</div></div>' +
+          '<div class="meta">' + esc(u.name) + '</div>' + contractLine(u) + '</div>' +
           '<div class="meta">войти →</div></div>').join('') + '</div>';
   }).join('');
 
@@ -398,12 +403,15 @@ function ordersScreen() {
         '<div class="row" style="gap:8px">' +
           '<span class="mono meta">' + o.number + '</span>' +
           '<span class="badge st-' + o.status + '">' + STATUS[o.status] + '</span>' +
+          (hasMissingFact(o) ? '<span class="alert-bang" title="Не все позиции подобраны">!</span>' : '') +
           '<span class="meta">отгрузка ' + fmtDate(o.date) + '</span>' +
         '</div>' +
-        '<div class="name" style="margin-top:3px">' + esc(c.org || c.name) + '</div>' +
-        '<div class="meta">Позиций: ' + o.items.length + ' · вес ' + orderWeight(o).toFixed(2) + ' кг</div>' +
+        '<div class="name" style="margin-top:3px">' + esc(c.org || c.name) + '</div>' + contractLine(c) +
+        '<div class="meta">Позиций: ' + o.items.length + '</div>' +
         '<div class="meta">Изменена ' + fmtDT(o.updatedAt) + '</div>' +
-      '</div></div>';
+      '</div>' +
+      (isRole('admin') ? '<button class="btn mini danger" data-act="delorderlist" data-v="' + o.id + '" title="Удалить заявку">×</button>' : '') +
+      '</div>';
   }).join('') : '';
 
   return '<div class="row"><h2 class="page">Заявки на отгрузку</h2>' +
@@ -422,11 +430,14 @@ function ordersScreen() {
 function orderPerms(o) {
   const u = me();
   const admin = u.role === 'admin';
+  const draftEditor = o.status === 'draft' &&
+    (u.role === 'manager' || (u.role === 'customer' && o.customerId === u.id));
   return {
     admin: admin,
-    header: admin || (u.role === 'customer' && o.customerId === u.id && o.status === 'draft'),
-    ordered: admin || (u.role === 'customer' && o.customerId === u.id && o.status === 'draft'),
-    fact: admin || (u.role === 'warehouse' && ['submitted','picking','rejected'].includes(o.status))
+    header: admin || draftEditor,
+    ordered: admin || draftEditor,
+    fact: admin || (u.role === 'warehouse' && ['picking','rejected'].includes(o.status))
+      || (u.role === 'manager' && o.status === 'picked')
   };
 }
 
@@ -445,34 +456,34 @@ function orderScreen() {
   const items = o.items.length ? o.items.map(it => {
     const p = prod(it.productId);
     const diff = it.fact !== null && it.fact !== '' && num(it.fact) !== num(it.ordered);
-    return '<div style="padding:12px 0;border-top:1px solid #efedeb">' +
+    const missing = o.status === 'picked' && !num(it.fact);
+    return '<div style="padding:12px 0;border-top:1px solid #efedeb' + (missing ? ';background:#fef2f2' : '') + '">' +
       '<div class="row" style="align-items:flex-start">' +
         '<div class="grow"><div class="name">' + esc(p.name) + '</div>' +
-        '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + '</div>' +
-        '<div class="meta">' + esc(manName(p)) + ' · ' + esc(typeName(p)) + ' · ' + p.weight + ' кг/' + esc(unitName(p)) + '</div></div>' +
+        '<div class="meta">' + esc(p.code) + ' · ' + esc(p.article) + ' · ' + esc(manName(p)) + ' · ' + esc(unitName(p)) + esc(multHint(p)) + '</div></div>' +
         (canAdd ? '<button class="btn mini danger" data-act="delitem" data-v="' + it.id + '">удалить</button>' : '') +
       '</div>' +
-      '<div class="grid g2" style="max-width:380px;margin-top:8px">' +
+      '<div class="grid g2" style="max-width:380px;margin-top:8px;grid-template-columns:1fr 1fr">' +
         '<label class="f"><span>Заказано, ' + esc(unitName(p)) + '</span>' +
-          '<input type="number" min="0" step="0.01" value="' + it.ordered + '" ' +
+          '<input type="number" min="0" step="' + (unitMult(p) || 0.01) + '" value="' + it.ordered + '" ' +
           (pm.ordered ? '' : 'disabled ') + 'data-act="qty" data-v="' + it.id + '" data-field="ordered"></label>' +
         '<label class="f"><span>Факт, ' + esc(unitName(p)) + '</span>' +
-          '<input type="number" min="0" step="0.01" class="' + (diff ? 'diff' : '') + '" placeholder="—" value="' +
+          '<input type="number" min="0" step="' + (unitMult(p) || 0.01) + '" class="' + (missing ? 'missing' : diff ? 'diff' : '') + '" placeholder="—" value="' +
           (it.fact === null ? '' : it.fact) + '" ' + (pm.fact ? '' : 'disabled ') +
           'data-act="qty" data-v="' + it.id + '" data-field="fact"></label>' +
       '</div></div>';
   }).join('') : '<div class="empty" style="margin-top:10px">Пусто. Добавьте позиции из справочника продукции.</div>';
 
   const acts = [];
-  if (isRole('customer','admin') && o.status === 'draft')
+  if (isRole('customer','manager','admin') && o.status === 'draft')
     acts.push(btn('primary','submit','Отправить на склад', !o.items.length));
   if (isRole('customer','admin') && o.status === 'submitted')
     acts.push(btn('','withdraw','Отозвать'));
-  if (isRole('warehouse','admin') && o.status === 'submitted')
+  if (isRole('warehouse','admin') && ['submitted','confirmed'].includes(o.status))
     acts.push(btn('dark','take','Взять в подбор'));
   if (isRole('warehouse','admin') && ['picking','rejected'].includes(o.status)) {
     acts.push(btn('','factall','Факт = заказ'));
-    acts.push(btn('primary','finish','Подбор завершён', o.items.some(i => i.fact === null || i.fact === '')));
+    acts.push(btn('primary','finish','Подбор завершён'));
   }
   if (isRole('manager','admin') && ['picked','approved'].includes(o.status)) {
     acts.push(btn('primary','approve','Проверено', issues.length > 0 || o.status === 'approved'));
@@ -484,16 +495,20 @@ function orderScreen() {
   return '<button class="btn mini" data-act="back" style="margin-bottom:10px">← К списку заявок</button>' +
     '<div class="card"><div class="pad" style="border-bottom:1px solid var(--line)">' +
       '<div class="row"><span class="mono" style="font-size:18px">' + o.number + '</span>' +
-        '<span class="badge st-' + o.status + '">' + STATUS[o.status] + '</span></div>' +
-      '<div class="grid g3" style="margin-top:12px">' +
-        '<label class="f"><span>Заказчик</span><div class="name" style="padding:6px 0">' + esc(c.org || c.name) + '</div></label>' +
+        (pm.admin
+          ? '<select data-act="setstatus" style="width:auto" class="badge st-' + o.status + '">' +
+              Object.keys(STATUS).map(s => '<option value="' + s + '"' + (s === o.status ? ' selected' : '') + '>' + STATUS[s] + '</option>').join('') +
+            '</select>'
+          : '<span class="badge st-' + o.status + '">' + STATUS[o.status] + '</span>') + '</div>' +
+      '<div class="grid g3" style="margin-top:12px;grid-template-columns:1fr 1fr 1fr">' +
+        '<label class="f"><span>Заказчик</span><div class="name" style="padding:6px 0">' + esc(c.org || c.name) + '</div>' +
+          ((c.contract || c.contractNumber) ? '<div class="meta">' + [c.contract, c.contractNumber ? '№ ' + c.contractNumber : '']
+            .filter(Boolean).map(esc).join(', ') + '</div>' : '') + '</label>' +
         '<label class="f"><span>Дата отгрузки</span>' +
           (pm.header ? '<input type="date" value="' + o.date + '" data-act="shipdate">'
                      : '<div style="padding:6px 0">' + fmtDate(o.date) + '</div>') + '</label>' +
         '<label class="f"><span>Изменена</span><div style="padding:6px 0;color:var(--muted)">' + fmtDT(o.updatedAt) + '</div></label>' +
       '</div>' +
-      '<div class="note" style="margin-top:12px">ИНН ' + (c.inn ? esc(c.inn) : '<b style="color:#b91c1c">не заполнен</b>') +
-        '<br>Доставка: ' + (c.address ? esc(c.address) : '<b style="color:#b91c1c">адрес не указан</b>') + '</div>' +
       (o.comment ? '<div class="warn" style="margin-top:10px"><b>Комментарий менеджера:</b> ' + esc(o.comment) + '</div>' : '') +
     '</div>' +
     '<div class="pad">' +
@@ -501,7 +516,7 @@ function orderScreen() {
         (canAdd ? '<button class="btn spacer" data-act="picker">+ Добавить продукцию</button>' : '') + '</div>' +
       items +
       '<div class="meta" style="text-align:right;margin-top:10px">Позиций: ' + o.items.length +
-        ' · вес по факту: <b>' + orderWeight(o).toFixed(2) + ' кг</b></div>' +
+      '</div>' +
     '</div>' +
     '<div class="pad row" style="background:#faf9f8;border-top:1px solid var(--line)">' + acts.join('') + '</div>' +
     (isRole('manager','admin') && issues.length && ['picked','approved'].includes(o.status)
@@ -518,7 +533,7 @@ function btn(kind, act, label, disabled) {
 
 function refsScreen() {
   const books = [['catalog','Продукция'], ['producers','Производители'],
-                 ['classifiers','Ед. изм. и типы'], ['users','Пользователи']];
+                 ['classifiers','Единицы хранения'], ['users','Пользователи']];
   const nav = '<div class="row" style="margin-bottom:14px">' + books.map(b =>
     '<button class="chip ' + (state.book === b[0] ? 'on' : '') + '" data-act="book" data-v="' + b[0] + '">' +
     b[1] + '</button>').join('') + '</div>';
@@ -526,39 +541,184 @@ function refsScreen() {
   let body = '';
   if (state.book === 'catalog') body = catalogBook();
   if (state.book === 'producers') body = producersBook();
-  if (state.book === 'classifiers') body = simpleBook('units','Единицы измерения','Подставляются в карточку продукции и в колонки количества.') +
-                                            '<div style="height:26px"></div>' +
-                                            simpleBook('types','Типы продукции','Товарная группа для поиска при наборе заявки.');
+  if (state.book === 'classifiers') body = simpleBook('units','Единицы хранения','Подставляются в карточку продукции и в колонки количества. Кратность ограничивает вводимое количество: при кратности 6 можно указать 6, 12, 18… Пустая кратность — любое количество.');
   if (state.book === 'users') body = usersBook();
   return nav + body;
+}
+
+function parseCsv(text) {
+  const clean = text.replace(/^﻿/, '');
+  const firstLine = clean.split(/\r\n|\n/, 1)[0] || '';
+  const delim = firstLine.split(';').length > firstLine.split(',').length ? ';' : ',';
+  return clean.split(/\r\n|\n/).filter(l => l.length).map(line => {
+    const out = []; let cur = '', inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (inQ) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; } else cur += c; }
+      else if (c === '"') inQ = true;
+      else if (c === delim) { out.push(cur); cur = ''; }
+      else cur += c;
+    }
+    out.push(cur);
+    return out.map(s => s.trim());
+  });
+}
+
+function parseCatalogCsv(text) {
+  const rows = parseCsv(text);
+  if (!rows.length) return [];
+  const header = rows[0].map(h => h.toLowerCase());
+  const col = key => header.findIndex(h => h.includes(key));
+  const idx = { name: col('номенклат') >= 0 ? col('номенклат') : col('наимен'), unit: col('ед'),
+    man: col('произв'), article: col('артикул'), code: col('код') };
+  if (idx.name < 0 || idx.code < 0) return [];
+
+  const missing = [];
+  if (idx.man < 0) missing.push('Производитель');
+  if (idx.unit < 0) missing.push('Единица хранения');
+  if (missing.length) return [{ status: 'error', line: 1,
+    message: 'Не найдена колонка «' + missing.join('», «') + '». Колонки в файле: ' + rows[0].join(' / ') }];
+
+  const byName = (list, v) => {
+    const n = (v || '').trim().toLowerCase();
+    return n ? list.find(x => x.name.toLowerCase() === n) : null;
+  };
+
+  return rows.slice(1).filter(r => r.some(c => c !== '')).map((r, i) => {
+    const line = i + 2;
+    const name = (r[idx.name] || '').trim();
+    const code = (r[idx.code] || '').trim();
+    if (!name || !code) return { status: 'error', line, message: 'нет номенклатуры или кода для поиска' };
+
+    const manName = idx.man >= 0 ? (r[idx.man] || '').trim() : '';
+    const unit = idx.unit >= 0 ? byName(db.units, r[idx.unit]) : null;
+    if (!manName) return { status: 'error', line, message: 'не указан производитель' };
+    if (!unit) return { status: 'error', line, message: 'единица хранения «' + (r[idx.unit] || '') + '» не найдена в справочнике' };
+
+    const man = byName(db.manufacturers, manName);
+    const article = idx.article >= 0 ? (r[idx.article] || '').trim() : '';
+    const existing = db.catalog.find(p => p.code === code && !p.archived);
+    const data = { name, code, article, unitId: unit.id };
+    if (man) data.manufacturerId = man.id; else data.newManufacturerName = manName;
+
+    return { status: existing ? 'update' : 'new', line, existingId: existing ? existing.id : null, data };
+  });
+}
+
+function catalogOverwritePlan(items) {
+  const ok = items.filter(x => x.status !== 'error');
+  const fileCodes = new Set(ok.map(x => x.data.code));
+  const fileMans = new Set(ok.map(x =>
+    (x.data.newManufacturerName || byId(db.manufacturers, x.data.manufacturerId).name || '').toLowerCase()));
+  const usedIds = new Set();
+  db.orders.forEach(o => o.items.forEach(i => usedIds.add(i.productId)));
+  const gone = db.catalog.filter(p => !fileCodes.has(p.code));
+  const archive = gone.filter(p => usedIds.has(p.id));
+  const remove = gone.filter(p => !usedIds.has(p.id));
+  const keepManIds = new Set(archive.map(p => p.manufacturerId));
+  const mansGone = db.manufacturers.filter(m => !fileMans.has(m.name.toLowerCase()));
+  const mansArchive = mansGone.filter(m => keepManIds.has(m.id));
+  const mansRemove = mansGone.filter(m => !keepManIds.has(m.id));
+  return { ok, archive, remove, mansArchive, mansRemove };
+}
+
+function unarchiveUsedMans() {
+  db.manufacturers.forEach(m => {
+    if (m.archived && db.catalog.some(p => !p.archived && p.manufacturerId === m.id)) delete m.archived;
+  });
+}
+
+const activeMans = () => db.manufacturers.filter(m => !m.archived);
+
+function applyCatalogOverwrite(items) {
+  const plan = catalogOverwritePlan(items);
+  const removeIds = new Set(plan.remove.map(p => p.id));
+  const archiveIds = new Set(plan.archive.map(p => p.id));
+  const mansRemoveIds = new Set(plan.mansRemove.map(m => m.id));
+  const mansArchiveIds = new Set(plan.mansArchive.map(m => m.id));
+  db.catalog = db.catalog.filter(p => !removeIds.has(p.id));
+  db.catalog.forEach(p => { if (archiveIds.has(p.id)) p.archived = true; });
+  db.manufacturers = db.manufacturers.filter(m => !mansRemoveIds.has(m.id));
+  db.manufacturers.forEach(m => { if (mansArchiveIds.has(m.id)) m.archived = true; });
+  const manId = name => {
+    let m = db.manufacturers.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (!m) { m = { id: uid(), name, inn: '', region: '', note: '' }; db.manufacturers.push(m); }
+    return m.id;
+  };
+  plan.ok.forEach(x => {
+    const data = Object.assign({}, x.data);
+    if (data.newManufacturerName) { data.manufacturerId = manId(data.newManufacturerName); delete data.newManufacturerName; }
+    const existing = db.catalog.find(p => p.code === data.code);
+    if (existing) { Object.assign(existing, data); delete existing.archived; }
+    else db.catalog.push(Object.assign({ id: uid() }, data));
+  });
+  unarchiveUsedMans();
+  return plan;
+}
+
+function parseUsersCsv(text) {
+  const rows = parseCsv(text);
+  if (!rows.length) return [];
+  const header = rows[0].map(h => h.toLowerCase());
+  const col = key => header.findIndex(h => h.includes(key));
+  const idxOrg = col('партнер') >= 0 ? col('партнер') : col('организац');
+  if (idxOrg < 0) return [{ status: 'error', line: 1,
+    message: 'Не найдена колонка «Партнер». Колонки в файле: ' + rows[0].join(' / ') }];
+
+  const idxName = col('фио');
+  const idxInn = col('инн');
+  const idxAddress = col('адрес');
+  const idxContractNum = col('номер');
+  const idxContract = header.findIndex((h, i) => h.includes('договор') && i !== idxContractNum);
+
+  return rows.slice(1).filter(r => r.some(c => c !== '')).map((r, i) => {
+    const line = i + 2;
+    const org = (r[idxOrg] || '').trim();
+    if (!org) return { status: 'error', line, message: 'не указан партнёр (организация)' };
+
+    const name = idxName >= 0 ? (r[idxName] || '').trim() : '';
+    const inn = idxInn >= 0 ? (r[idxInn] || '').trim() : '';
+    const address = idxAddress >= 0 ? (r[idxAddress] || '').trim() : '';
+    const contract = idxContract >= 0 ? (r[idxContract] || '').trim() : '';
+    const contractNumber = idxContractNum >= 0 ? (r[idxContractNum] || '').trim() : '';
+    const existing = inn ? db.users.find(u => u.role === 'customer' && u.inn && u.inn === inn) : null;
+
+    return {
+      status: existing ? 'update' : 'new', line, existingId: existing ? existing.id : null,
+      data: { name: name || org, role: 'customer', org, inn, address, contract, contractNumber }
+    };
+  });
 }
 
 function catalogBook() {
   const q = (state.q || '').toLowerCase();
   const list = db.catalog
+    .filter(p => !p.archived)
     .filter(p => state.mf ? p.manufacturerId === state.mf : true)
-    .filter(p => (p.name + p.article + p.code + manName(p) + typeName(p)).toLowerCase().includes(q));
+    .filter(p => (p.name + p.article + p.code + manName(p)).toLowerCase().includes(q));
 
-  const opts = '<option value="">Все производители</option>' + db.manufacturers.map(m =>
+  const opts = '<option value="">Все производители</option>' + activeMans().map(m =>
     '<option value="' + m.id + '"' + (state.mf === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('');
 
   const rows = list.map(p =>
-    '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc(unitName(p)) + '</td><td>' + p.weight + '</td>' +
-    '<td>' + esc(manName(p)) + '</td><td>' + esc(typeName(p)) + '</td>' +
+    '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc(unitName(p)) + '</td>' +
+    '<td>' + esc(manName(p)) + '</td>' +
     '<td class="mono">' + esc(p.article) + '</td><td class="mono">' + esc(p.code) + '</td>' +
     '<td style="text-align:right;white-space:nowrap">' +
       '<button class="btn mini" data-act="editprod" data-v="' + p.id + '">правка</button> ' +
       '<button class="btn mini danger" data-act="delprod" data-v="' + p.id + '">×</button></td></tr>').join('');
 
   return '<div class="row"><h2 class="page">Справочник продукции</h2>' +
-    '<button class="btn primary spacer" data-act="newprod">+ Добавить</button></div>' +
+    '<button class="btn spacer" data-act="importcatalog" title="CSV: Номенклатура;Единица хранения;Производитель;Артикул;Код для поиска — единица хранения должна совпадать со справочником, производитель при отсутствии будет добавлен">Импорт</button>' +
+    '<button class="btn primary" data-act="newprod">+ Добавить</button>' +
+    '<input type="file" id="importCatalogInput" accept=".csv,text/csv" style="display:none"></div>' +
     '<div class="row" style="margin:10px 0">' +
       '<input type="text" placeholder="Поиск по справочнику" value="' + esc(state.q || '') + '" data-act="q" style="max-width:280px">' +
       '<select style="width:auto" data-act="mf">' + opts + '</select>' +
       '<span class="meta spacer">' + list.length + ' поз.</span></div>' +
-    '<div class="card scroll"><table><thead><tr><th>Наименование</th><th>Ед</th><th>Вес</th>' +
-    '<th>Производитель</th><th>Тип</th><th>Артикул</th><th>Код</th><th></th></tr></thead><tbody>' +
-    (rows || '<tr><td colspan="8" class="meta">Ничего не найдено</td></tr>') + '</tbody></table></div>';
+    '<div class="card scroll"><table><thead><tr><th>Номенклатура</th><th>Единица хранения</th>' +
+    '<th>Производитель</th><th>Артикул</th><th>Код для поиска</th><th></th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="6" class="meta">Ничего не найдено</td></tr>') + '</tbody></table></div>';
 }
 
 function producersBook() {
@@ -566,7 +726,7 @@ function producersBook() {
   return '<div class="row"><h2 class="page">Справочник производителей</h2>' +
     '<button class="btn primary spacer" data-act="newman">+ Добавить</button></div>' +
     '<p class="hint">Продукция ссылается на производителя: переименование меняет его во всех карточках и в выгрузке.</p>' +
-    '<div class="card list">' + db.manufacturers.map(m =>
+    '<div class="card list">' + activeMans().map(m =>
       '<div class="item"><div class="grow"><div class="name">' + esc(m.name) + '</div>' +
       '<div class="meta">ИНН ' + esc(m.inn || '—') + (m.region ? ' · ' + esc(m.region) : '') + '</div>' +
       '<div class="meta">Позиций продукции: ' + used(m.id) + (m.note ? ' · ' + esc(m.note) : '') + '</div></div>' +
@@ -576,14 +736,14 @@ function producersBook() {
 }
 
 function simpleBook(book, title, hint) {
-  const idKey = book === 'units' ? 'unitId' : 'typeId';
-  const used = id => db.catalog.filter(p => p[idKey] === id).length;
+  const used = id => db.catalog.filter(p => p.unitId === id).length;
   return '<div class="row"><b style="font-size:17px">' + title + '</b>' +
     '<button class="btn spacer" data-act="newsimple" data-v="' + book + '">+ Добавить</button></div>' +
     '<p class="hint">' + hint + '</p>' +
     '<div class="card list">' + db[book].map(x =>
       '<div class="item"><div class="grow"><div class="name">' + esc(x.name) + '</div>' +
-      '<div class="meta">' + (x.note ? esc(x.note) + ' · ' : '') + 'позиций продукции: ' + used(x.id) + '</div></div>' +
+      '<div class="meta">' + (x.note ? esc(x.note) + ' · ' : '') + (num(x.mult) ? 'кратность ' + fmtQ(num(x.mult)) + ' · ' : '') +
+        'позиций продукции: ' + used(x.id) + '</div></div>' +
       '<button class="btn mini" data-act="editsimple" data-v="' + book + ':' + x.id + '">правка</button> ' +
       '<button class="btn mini danger" data-act="delsimple" data-v="' + book + ':' + x.id + '">×</button></div>').join('') +
     '</div>';
@@ -595,13 +755,13 @@ function usersBook() {
     const list = db.users.filter(u => u.role === r)
       .sort((a, b) => (a.org || a.name).localeCompare(b.org || b.name, 'ru'));
     const rows = list.length ? list.map(u => {
-      const may = isAdmin || u.role !== 'admin';
+      const mayEdit = isAdmin || u.role !== 'admin';
       return '<div class="item"><div class="grow"><div class="name">' + esc(u.org || u.name) + '</div>' +
         (u.role === 'customer'
-          ? '<div class="meta">' + esc(u.name) + ' · ИНН ' + esc(u.inn || '—') + ' · ' + esc(u.address || 'адрес не указан') + '</div>'
+          ? '<div class="meta">' + esc(u.name) + ' · ИНН ' + esc(u.inn || '—') + ' · ' + esc(u.address || 'адрес не указан') + '</div>' + contractLine(u)
           : '') + '</div>' +
-        (may ? '<button class="btn mini" data-act="edituser" data-v="' + u.id + '">правка</button> ' +
-               '<button class="btn mini danger" data-act="deluser" data-v="' + u.id + '">×</button>' : '') +
+        (mayEdit ? '<button class="btn mini" data-act="edituser" data-v="' + u.id + '">правка</button> ' : '') +
+        (isAdmin ? '<button class="btn mini danger" data-act="deluser" data-v="' + u.id + '">×</button>' : '') +
         '</div>';
     }).join('') : '<div class="item meta">Нет пользователей с этой ролью.</div>';
     return '<div class="meta" style="margin:14px 0 4px">' + ROLES[r] + ' · ' + list.length + '</div>' +
@@ -609,49 +769,89 @@ function usersBook() {
   }).join('');
 
   return '<div class="row"><h2 class="page">Пользователи</h2>' +
-    '<button class="btn primary spacer" data-act="newuser">+ Добавить</button></div>' +
+    '<button class="btn spacer" data-act="importusers" title="CSV: Партнер;ФИО;ИНН;Адрес;Договор с контрагентом;Номер договора — организация берётся из колонки «Партнер», импортированные получают роль «Заказчик», повтор по ИНН обновляет запись">Импорт</button>' +
+    '<button class="btn primary" data-act="newuser">+ Добавить</button>' +
+    '<input type="file" id="importUsersInput" accept=".csv,text/csv" style="display:none"></div>' +
     '<p class="hint">Реквизиты заказчика подставляются в его заявки и в файл выгрузки.</p>' + groups;
 }
 
 /* ============================================================ выгрузка ==== */
 
-function exportRows(date) {
+function exportRows(date, status, filterField, withContract) {
   const out = [];
-  db.orders.filter(o => o.date === date && o.status === 'approved').forEach(o => {
+  db.orders.filter(o => o.date === date && o.status === status).forEach(o => {
     const c = customerOf(o);
     o.items.forEach(it => {
+      const filterQty = num(filterField === 'fact' ? it.fact : it.ordered);
+      if (filterQty <= 0) return;
       const p = prod(it.productId), m = byId(db.manufacturers, p.manufacturerId);
-      const qty = num(it.fact === null ? it.ordered : it.fact);
-      out.push([fmtDate(o.date), fmtDT(o.updatedAt), o.number, c.org, c.inn, c.address,
-        p.code, p.article, p.name, m.name || '', m.inn || '', typeName(p), unitName(p),
-        qty.toFixed(3).replace('.', ','), num(p.weight).toFixed(3).replace('.', ','),
-        (qty * num(p.weight)).toFixed(3).replace('.', ',')]);
+      out.push([fmtDate(o.date), fmtDT(o.updatedAt), o.number, c.org, c.inn]
+        .concat(withContract ? [c.contract || ''] : [])
+        .concat([c.address, p.code, p.article, p.name, m.name || '', m.inn || '', unitName(p),
+          num(it.ordered).toFixed(3).replace('.', ','), num(it.fact).toFixed(3).replace('.', ',')]));
     });
   });
   return out;
 }
 
-function exportCsv(date) {
-  const head = ['Дата','ИзмененаЗаявка','НомерЗаявки','Контрагент','ИНН','АдресДоставки','Код','Артикул',
-    'Номенклатура','Производитель','ИННПроизводителя','ТипПродукции','ЕдИзм','Количество','ВесЕд','ВесИтого'];
-  return [head].concat(exportRows(date))
+function exportCsv(date, status, filterField, withContract) {
+  const head = ['Дата','ИзмененаЗаявка','НомерЗаявки','Контрагент','ИНН']
+    .concat(withContract ? ['ДоговорСКонтрагентом'] : [])
+    .concat(['АдресДоставки','Код','Артикул',
+      'Номенклатура','Производитель','ИННПроизводителя','ЕдИзм','Заказано','Факт']);
+  return [head].concat(exportRows(date, status, filterField, withContract))
     .map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(';'))
     .join('\r\n');
+}
+
+function fileStamp() {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return pad(d.getDate()) + pad(d.getMonth() + 1) + String(d.getFullYear()).slice(-2) + '_' + pad(d.getHours()) + pad(d.getMinutes());
+}
+
+function ordersTable(list) {
+  if (!list.length) return '';
+  const rows = list.map(o => {
+    const c = customerOf(o);
+    return '<tr style="cursor:pointer" data-act="open" data-v="' + o.id + '">' +
+      '<td class="mono">' + o.number + '</td>' +
+      '<td>' + esc(c.org || c.name) + '</td>' +
+      '<td>' + o.items.length + '</td></tr>';
+  }).join('');
+  return '<div class="card scroll" style="margin-top:12px"><table><thead><tr>' +
+    '<th>№ заявки</th><th>Заказчик</th><th>Позиций</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
 
 function exportScreen() {
   const d = state.exportDate;
   const all = db.orders.filter(o => o.date === d);
   const ready = all.filter(o => o.status === 'approved');
-  const waiting = all.filter(o => ['submitted','picking','picked','rejected'].includes(o.status));
+  const waiting = all.filter(o => ['submitted','confirmed','picking','picked','rejected'].includes(o.status));
   const done = all.filter(o => o.status === 'exported');
+  const submitted = all.filter(o => o.status === 'submitted');
 
-  return '<h2 class="page">Выгрузка в 1С УТ</h2>' +
-    '<p class="hint">В файл попадают только проверенные заявки на выбранную дату. Количество берётся из колонки «Факт». ' +
-    'После выгрузки заявки получают статус «Выгружена».</p>' +
+  return '<h2 class="page">Выгрузка</h2>' +
+    '<div class="row"><label class="f"><span>Дата отгрузки</span>' +
+      '<input type="date" value="' + d + '" data-act="expdate" style="width:auto"></label></div>' +
+
+    '<div style="margin-top:20px"><b style="font-size:17px">Выгрузка заказов в 1С УТ</b></div>' +
+    '<p class="hint" style="margin-top:6px">Выгружает заявки на выбранную дату со статусом «Отправлена». ' +
+    'В файл попадает только номенклатура, где указано «Заказано». В файле — договор с контрагентом и колонки и «Заказано», и «Факт». После выгрузки статус заявок меняется с «Отправлена» на «Подтверждена».</p>' +
     '<div class="card pad">' +
-      '<div class="row"><label class="f"><span>Дата отгрузки</span>' +
-        '<input type="date" value="' + d + '" data-act="expdate" style="width:auto"></label>' +
+      '<div class="row">' +
+        '<button class="btn primary" data-act="dopick"' + (submitted.length ? '' : ' disabled') + '>Выгрузить файл</button>' +
+        '<button class="btn" data-act="showpick"' + (submitted.length ? '' : ' disabled') + '>Показать содержимое</button>' +
+        '<span class="meta spacer"><b>' + submitted.length + '</b> готовых заявок</span></div>' +
+      ordersTable(submitted) +
+      (state.pickPreview ? '<pre class="dump" style="margin-top:12px">' + esc(state.pickPreview) + '</pre>' : '') +
+    '</div>' +
+
+    '<div style="margin-top:20px"><b style="font-size:17px">Выгрузка отгрузок в 1С УТ</b></div>' +
+    '<p class="hint" style="margin-top:6px">В файл попадают только проверенные заявки на выбранную дату, и только номенклатура, ' +
+    'где указан «Факт». В файле — колонки и «Заказано», и «Факт». После выгрузки заявки получают статус «Выгружена».</p>' +
+    '<div class="card pad">' +
+      '<div class="row">' +
         '<button class="btn primary" data-act="doexport">Выгрузить файл</button>' +
         '<button class="btn" data-act="showexport">Показать содержимое</button></div>' +
       '<div class="grid g3" style="margin-top:14px">' +
@@ -659,6 +859,7 @@ function exportScreen() {
         '<div class="stat"><b style="color:#92400e">' + waiting.length + '</b>ещё в работе</div>' +
         '<div class="stat"><b>' + done.length + '</b>уже выгружены</div>' +
       '</div>' +
+      ordersTable(ready) +
       (waiting.length ? '<div class="warn" style="margin-top:12px">Не попадут в файл: ' +
         waiting.map(o => o.number + ' (' + STATUS[o.status].toLowerCase() + ')').join(', ') + '</div>' : '') +
       (state.exportPreview ? '<pre class="dump" style="margin-top:12px">' + esc(state.exportPreview) + '</pre>' : '') +
@@ -700,7 +901,15 @@ function modalHtml() {
       '<div class="body list" style="padding:0">' + list.map(c =>
         '<div class="item" style="cursor:pointer" data-act="createfor" data-v="' + c.id + '">' +
         '<div class="grow"><div class="name">' + esc(c.org) + '</div>' +
-        '<div class="meta">ИНН ' + esc(c.inn || '—') + '</div></div></div>').join('') + '</div>');
+        '<div class="meta">ИНН ' + esc(c.inn || '—') + '</div>' + contractLine(c) + '</div></div>').join('') + '</div>');
+  }
+
+  if (m.kind === 'finishpick') {
+    return box('<div class="head"><h3>Не все позиции подобраны</h3></div>' +
+      '<div class="body"><p class="hint">Не заполнен факт по ' + m.missing + ' ' +
+      (m.missing === 1 ? 'позиции' : 'позициям') + '. Завершить подбор всё равно?</p></div>' +
+      '<div class="foot"><button class="btn primary" data-act="forcefinish">Завершить подбор</button>' +
+      '<button class="btn" data-act="closemodal">Продолжить подбор</button></div>');
   }
 
   if (m.kind === 'dump') {
@@ -712,6 +921,84 @@ function modalHtml() {
       '<button class="btn" data-act="downloaddump">Скачать ' + esc(m.filename) + '</button>' +
       '<button class="btn" data-act="closemodal">Закрыть</button>' +
       '<span class="meta">' + (m.text.length / 1024).toFixed(1) + ' КБ</span></div>');
+  }
+
+  if (m.kind === 'importcatalog') {
+    const ok = m.items.filter(x => x.status !== 'error');
+    const bad = m.items.filter(x => x.status === 'error');
+    const news = m.items.filter(x => x.status === 'new').length;
+    const upd = m.items.filter(x => x.status === 'update').length;
+    const newMans = [...new Map(ok.filter(x => x.data.newManufacturerName)
+      .map(x => [x.data.newManufacturerName.toLowerCase(), x.data.newManufacturerName])).values()];
+    const plan = catalogOverwritePlan(m.items);
+    return box('<div class="head"><h3>Импорт продукции из файла</h3></div>' +
+      '<div class="body"><p class="hint">Файл: ' + esc(m.name) + '</p>' +
+      '<div class="grid g3">' +
+        '<div class="stat"><b>' + news + '</b>новых позиций</div>' +
+        '<div class="stat"><b>' + upd + '</b>уже есть (совпал код)</div>' +
+        '<div class="stat"><b' + (bad.length ? ' style="color:#b91c1c"' : '') + '>' + bad.length + '</b>с ошибками</div>' +
+      '</div>' +
+      (newMans.length ? '<p class="hint" style="margin-top:12px">Будут добавлены в справочник производителей: ' +
+        newMans.map(esc).join(', ') + '</p>' : '') +
+      (bad.length ? '<div class="warn" style="margin-top:12px">' +
+        bad.slice(0, 10).map(x => 'Строка ' + x.line + ': ' + esc(x.message)).join('<br>') +
+        (bad.length > 10 ? '<br>… и ещё ' + (bad.length - 10) : '') + '</div>' : '') +
+      '<div class="warn" style="margin-top:12px"><b>Перезаписать</b> — справочники продукции и производителей заменяются содержимым файла. ' +
+        'Будет удалено позиций: ' + plan.remove.length + ', производителей: ' + plan.mansRemove.length + '.' +
+        (plan.archive.length ? ' Позиций, которых нет в файле, но которые есть в заявках: ' + plan.archive.length +
+          (plan.mansArchive.length ? ' (и их производителей: ' + plan.mansArchive.length + ')' : '') +
+          ' — они скроются из справочников и подбора, а в заявках останутся.' : '') + '</div>' +
+      '<p class="hint" style="margin-top:12px"><b>Добавить</b> — добавятся только новые позиции, существующие останутся как есть.</p>' +
+      '</div>' +
+      '<div class="foot"><button class="btn primary" data-act="applyimport" data-v="overwrite"' + (ok.length ? '' : ' disabled') + '>Перезаписать (' + ok.length + ')</button>' +
+      '<button class="btn primary" data-act="applyimport" data-v="add"' + (news ? '' : ' disabled') + '>Добавить (' + news + ')</button>' +
+      '<button class="btn" data-act="closemodal">Отмена</button></div>');
+  }
+
+  if (m.kind === 'importusers') {
+    const ok = m.items.filter(x => x.status !== 'error');
+    const bad = m.items.filter(x => x.status === 'error');
+    const news = m.items.filter(x => x.status === 'new').length;
+    const upd = m.items.filter(x => x.status === 'update').length;
+    return box('<div class="head"><h3>Импорт заказчиков из файла</h3></div>' +
+      '<div class="body"><p class="hint">Файл: ' + esc(m.name) + '. Роль импортированных — «Заказчик».</p>' +
+      '<div class="grid g3">' +
+        '<div class="stat"><b>' + news + '</b>новых</div>' +
+        '<div class="stat"><b>' + upd + '</b>уже есть (совпал ИНН)</div>' +
+        '<div class="stat"><b' + (bad.length ? ' style="color:#b91c1c"' : '') + '>' + bad.length + '</b>с ошибками</div>' +
+      '</div>' +
+      (bad.length ? '<div class="warn" style="margin-top:12px">' +
+        bad.slice(0, 10).map(x => 'Строка ' + x.line + ': ' + esc(x.message)).join('<br>') +
+        (bad.length > 10 ? '<br>… и ещё ' + (bad.length - 10) : '') + '</div>' : '') +
+      '<p class="hint" style="margin-top:12px"><b>Перезаписать</b> — заказчики с совпавшим ИНН получат данные из файла, новые добавятся. ' +
+        '<b>Добавить</b> — добавятся только новые заказчики, существующие останутся как есть.</p>' +
+      '</div>' +
+      '<div class="foot"><button class="btn primary" data-act="applyimportusers" data-v="overwrite"' + (ok.length ? '' : ' disabled') + '>Перезаписать (' + ok.length + ')</button>' +
+      '<button class="btn primary" data-act="applyimportusers" data-v="add"' + (news ? '' : ' disabled') + '>Добавить (' + news + ')</button>' +
+      '<button class="btn" data-act="closemodal">Отмена</button></div>');
+  }
+
+  if (m.kind === 'userlinked') {
+    return box('<div class="head"><h3>Нельзя удалить пользователя</h3></div>' +
+      '<div class="body"><p class="hint">На него ссылаются заявки — удаление оставило бы их без заказчика. ' +
+      'Сначала разберитесь с этими заявками (или дождитесь их выгрузки), потом удалите пользователя.</p>' +
+      '<p class="hint" style="margin-top:8px"><b>Заявки:</b> ' + esc(m.orders.join(', ')) + '</p></div>' +
+      '<div class="foot"><button class="btn" data-act="closemodal">Понятно</button></div>');
+  }
+
+  if (m.kind === 'reject') {
+    return box('<div class="head"><h3>Вернуть заявку на склад</h3></div>' +
+      '<div class="body"><label class="f"><span>Что исправить на складе?</span>' +
+      '<textarea id="rejectComment" style="height:90px"></textarea></label></div>' +
+      '<div class="foot"><button class="btn danger" data-act="applyreject">Вернуть на склад</button>' +
+      '<button class="btn" data-act="closemodal">Отмена</button></div>');
+  }
+
+  if (m.kind === 'confirm') {
+    return box('<div class="head"><h3>Подтверждение</h3></div>' +
+      '<div class="body"><p class="hint">' + esc(m.message) + '</p></div>' +
+      '<div class="foot"><button class="btn danger" data-act="confirmyes">Да, продолжить</button>' +
+      '<button class="btn" data-act="closemodal">Отмена</button></div>');
   }
 
   if (m.kind === 'restore') {
@@ -754,10 +1041,10 @@ function pickerHtml() {
     return '<div class="head"><button class="btn mini" data-act="pickerback">← К списку</button>' +
       '<button class="x spacer" data-act="closemodal">×</button></div>' +
       '<div class="body"><div class="name" style="font-size:16px">' + esc(p.name) + '</div>' +
-      '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + ' · ' + esc(typeName(p)) + '</div>' +
-      '<div class="meta">' + esc(manName(p)) + ' · ' + p.weight + ' кг/' + esc(unitName(p)) + '</div>' +
+      '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + '</div>' +
+      '<div class="meta">' + esc(manName(p)) + ' · ' + esc(unitName(p)) + esc(multHint(p)) + '</div>' +
       '<label class="f" style="max-width:190px;margin-top:16px"><span>' + m.qtyLabel + ', ' + esc(unitName(p)) + '</span>' +
-      '<input type="number" min="0" step="0.01" id="qtyInput" value="' + (m.qty || '') + '" data-act="pickqty"></label>' +
+      '<input type="number" min="0" step="' + (unitMult(p) || 0.01) + '" id="qtyInput" value="' + (m.qty || '') + '" data-act="pickqty"></label>' +
       '</div>' +
       '<div class="foot"><button class="btn primary" data-act="addpick">Добавить в заявку</button>' +
       '<button class="btn" data-act="pickerback">Отмена</button></div>';
@@ -765,15 +1052,16 @@ function pickerHtml() {
 
   const q = (m.q || '').toLowerCase();
   const list = db.catalog
+    .filter(p => !p.archived)
     .filter(p => m.mf ? p.manufacturerId === m.mf : true)
-    .filter(p => (p.name + p.article + p.code + (m.mf ? '' : manName(p)) + typeName(p)).toLowerCase().includes(q));
+    .filter(p => (p.name + p.article + p.code + (m.mf ? '' : manName(p))).toLowerCase().includes(q));
   const inOrder = o.items.map(i => i.productId);
 
-  const opts = '<option value="">Все производители</option>' + db.manufacturers.map(x =>
+  const opts = '<option value="">Все производители</option>' + activeMans().map(x =>
     '<option value="' + x.id + '"' + (m.mf === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
 
   return '<div class="head"><input type="text" id="pickSearch" placeholder="' +
-      (m.mf ? 'Наименование, артикул или код' : 'Наименование, артикул, код, производитель') +
+      (m.mf ? 'Номенклатура, артикул или код' : 'Номенклатура, артикул, код, производитель') +
       '" value="' + esc(m.q || '') + '" data-act="pickq">' +
       '<button class="x" data-act="closemodal">×</button></div>' +
     '<div class="head" style="background:#faf9f8">' +
@@ -783,7 +1071,7 @@ function pickerHtml() {
       return '<div class="item" style="cursor:' + (added ? 'default' : 'pointer') + ';opacity:' + (added ? '.4' : '1') + '"' +
         (added ? '' : ' data-act="choose" data-v="' + p.id + '"') + '>' +
         '<div class="grow"><div class="name">' + esc(p.name) + '</div>' +
-        '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + ' · ' + esc(typeName(p)) + '</div>' +
+        '<div class="meta mono">' + esc(p.code) + ' · ' + esc(p.article) + '</div>' +
         '<div class="meta">' + esc(manName(p)) + '</div></div>' +
         '<div class="meta">' + (added ? 'в заявке' : '+') + '</div></div>';
     }).join('') : '<div class="item meta">Ничего не найдено. Измените запрос или выберите «Все производители».</div>') +
@@ -793,25 +1081,23 @@ function pickerHtml() {
 /* =========================================================== действия ===== */
 
 function openForm(cfg) { state.modal = Object.assign({ kind: 'form' }, cfg); render(); }
+function askConfirm(message, run) { state.modal = { kind: 'confirm', message, run }; render(); }
 
 function productForm(p) {
   openForm({
     title: p ? 'Изменить позицию' : 'Новая позиция',
-    draft: Object.assign({ name:'', code:'', article:'', weight:'', unitId:'', typeId:'', manufacturerId:'' }, p || {}),
+    draft: Object.assign({ name:'', code:'', article:'', unitId:'', manufacturerId:'' }, p || {}),
     fields: [
-      { k:'name', label:'Наименование' },
-      { k:'manufacturerId', label:'Производитель', type:'select', options: db.manufacturers },
-      { k:'unitId', label:'Ед. измерения', type:'select', options: db.units },
-      { k:'typeId', label:'Тип продукции', type:'select', options: db.types },
-      { k:'weight', label:'Вес', type:'number' },
+      { k:'name', label:'Номенклатура' },
+      { k:'manufacturerId', label:'Производитель', type:'select', options: activeMans() },
+      { k:'unitId', label:'Единица хранения', type:'select', options: db.units },
       { k:'article', label:'Артикул' },
-      { k:'code', label:'Код' }
+      { k:'code', label:'Код для поиска' }
     ],
     save: d => {
-      if (!d.name.trim() || !d.code.trim()) return 'Заполните наименование и код';
+      if (!d.name.trim() || !d.code.trim()) return 'Заполните номенклатуру и код для поиска';
       if (!d.manufacturerId) return 'Выберите производителя';
-      if (!d.unitId) return 'Выберите единицу измерения';
-      if (!d.typeId) return 'Выберите тип продукции';
+      if (!d.unitId) return 'Выберите единицу хранения';
       if (d.id) Object.assign(prod(d.id), d);
       else db.catalog.push(Object.assign({ id: uid() }, d));
       return null;
@@ -839,10 +1125,14 @@ function manForm(m) {
 function simpleForm(book, item) {
   openForm({
     title: item ? 'Изменить запись' : 'Новая запись',
-    draft: Object.assign({ name:'', note:'' }, item || {}),
-    fields: [ { k:'name', label:'Наименование' }, { k:'note', label:'Расшифровка' } ],
+    draft: Object.assign({ name:'', note:'', mult:'' }, item || {}),
+    fields: [ { k:'name', label:'Наименование' }, { k:'note', label:'Расшифровка' },
+              { k:'mult', label:'Кратность', type:'number' } ],
     save: d => {
       if (!d.name.trim()) return 'Укажите наименование';
+      const mult = String(d.mult == null ? '' : d.mult).trim().replace(',', '.');
+      if (mult !== '' && !(Number(mult) > 0)) return 'Кратность — число больше нуля, либо оставьте поле пустым';
+      d.mult = mult === '' ? '' : Number(mult);
       if (db[book].some(x => x.id !== d.id && x.name.toLowerCase() === d.name.trim().toLowerCase()))
         return 'Такая запись уже есть';
       if (d.id) Object.assign(byId(db[book], d.id), d);
@@ -858,10 +1148,11 @@ function userForm(u) {
     .map(r => ({ id: r, name: ROLES[r] }));
   openForm({
     title: u ? 'Изменить пользователя' : 'Новый пользователь',
-    draft: Object.assign({ name:'', role:'customer', org:'', inn:'', address:'' }, u || {}),
+    draft: Object.assign({ name:'', role:'customer', org:'', inn:'', address:'', contract:'', contractNumber:'' }, u || {}),
     fields: [ { k:'name', label:'ФИО' }, { k:'role', label:'Роль', type:'select', options: roleOpts },
               { k:'org', label:'Организация (для заказчика)' }, { k:'inn', label:'ИНН' },
-              { k:'address', label:'Адрес доставки' } ],
+              { k:'address', label:'Адрес доставки' },
+              { k:'contract', label:'Договор с контрагентом' }, { k:'contractNumber', label:'Номер договора' } ],
     save: d => {
       if (!d.name.trim()) return 'Укажите ФИО';
       if (!d.role) return 'Укажите роль';
@@ -873,10 +1164,16 @@ function userForm(u) {
   });
 }
 
+function closeOrder() {
+  const o = state.openOrder ? db.orders.find(x => x.id === state.openOrder) : null;
+  if (o && o.status === 'draft' && !o.items.length) db.orders = db.orders.filter(x => x.id !== o.id);
+  state.openOrder = null;
+}
+
 function createOrder(customerId) {
   db.counter += 1;
   const o = { id: uid(), number: 'DO-' + String(db.counter).padStart(6, '0'), customerId,
-    date: plusDays(1), status: 'draft', comment: '', items: [], updatedAt: nowIso() };
+    date: state.date || plusDays(1), status: 'draft', comment: '', items: [], updatedAt: nowIso() };
   db.orders.unshift(o);
   state.modal = null;
   state.openOrder = o.id;
@@ -909,12 +1206,17 @@ document.addEventListener('click', ev => {
   const o = state.openOrder ? db.orders.find(x => x.id === state.openOrder) : null;
 
   switch (act) {
-    case 'login': state.userId = v; state.tab = 'orders'; render(); return;
-    case 'logout': state.userId = null; state.openOrder = null; render(); return;
-    case 'tab': state.tab = v; state.openOrder = null; state.exportPreview = ''; render(); return;
+    case 'login': {
+      const u = byId(db.users, v);
+      state.userId = v; state.tab = 'orders';
+      state.status = u.role === 'warehouse' ? 'confirmed' : 'all';
+      render(); return;
+    }
+    case 'logout': state.userId = null; closeOrder(); commit(); return;
+    case 'tab': state.tab = v; closeOrder(); state.exportPreview = ''; commit(); return;
     case 'book': state.book = v; render(); return;
-    case 'back': state.openOrder = null; render(); return;
-    case 'open': state.openOrder = v; render(); return;
+    case 'back': closeOrder(); commit(); return;
+    case 'open': state.tab = 'orders'; state.openOrder = v; render(); return;
     case 'status': state.status = v; render(); return;
     case 'date': state.date = v; render(); return;
     case 'closemodal': state.modal = null; render(); return;
@@ -926,20 +1228,41 @@ document.addEventListener('click', ev => {
 
     /* --- заявка --- */
     case 'submit': o.status = 'submitted'; touch(o); toast('Заявка отправлена на склад'); commit(); return;
-    case 'withdraw': o.status = 'draft'; touch(o); toast('Заявка отозвана'); commit(); return;
+    case 'withdraw':
+      if (!isRole('customer','admin')) { toast('Отозвать заявку может только заказчик'); return; }
+      o.status = 'draft'; touch(o); toast('Заявка отозвана'); commit(); return;
     case 'take': o.status = 'picking'; touch(o); toast('Заявка взята в подбор'); commit(); return;
     case 'factall': o.items.forEach(i => { if (i.fact === null || i.fact === '') i.fact = i.ordered; }); touch(o); commit(); return;
-    case 'finish': o.status = 'picked'; touch(o); toast('Подбор завершён'); commit(); return;
+    case 'finish': {
+      const missing = o.items.filter(i => !num(i.fact)).length;
+      if (missing) { state.modal = { kind: 'finishpick', orderId: o.id, missing }; render(); return; }
+      o.status = 'picked'; touch(o); toast('Подбор завершён'); commit(); return;
+    }
+    case 'forcefinish': {
+      const ord = db.orders.find(x => x.id === state.modal.orderId);
+      state.modal = null;
+      ord.status = 'picked'; touch(ord); toast('Подбор завершён'); commit(); return;
+    }
     case 'approve': o.status = 'approved'; touch(o); toast('Заявка проверена'); commit(); return;
-    case 'reject': {
-      const t = prompt('Что исправить на складе?');
-      if (t === null) return;
-      o.status = 'rejected'; o.comment = t; touch(o); toast('Заявка возвращена на склад'); commit(); return;
+    case 'reject':
+      state.modal = { kind: 'reject' }; render();
+      setTimeout(() => { const t = document.getElementById('rejectComment'); if (t) t.focus(); }, 0);
+      return;
+    case 'applyreject': {
+      const t = document.getElementById('rejectComment');
+      o.status = 'rejected'; o.comment = t ? t.value.trim() : ''; touch(o);
+      state.modal = null; toast('Заявка возвращена на склад'); commit(); return;
     }
     case 'reopen': o.status = 'approved'; touch(o); commit(); return;
     case 'delorder':
-      if (!confirm('Удалить заявку без возможности восстановления?')) return;
-      db.orders = db.orders.filter(x => x.id !== o.id); state.openOrder = null; commit(); return;
+      askConfirm('Удалить заявку без возможности восстановления?', () => {
+        db.orders = db.orders.filter(x => x.id !== o.id); state.openOrder = null; commit();
+      }); return;
+    case 'delorderlist':
+      if (!isRole('admin')) { toast('Удаление заявок доступно только администратору'); return; }
+      askConfirm('Удалить заявку без возможности восстановления?', () => {
+        db.orders = db.orders.filter(x => x.id !== v); commit();
+      }); return;
     case 'delitem': o.items = o.items.filter(i => i.id !== v); touch(o); commit(); return;
 
     /* --- подбор --- */
@@ -948,19 +1271,28 @@ document.addEventListener('click', ev => {
       state.modal = { kind:'picker', mf:'', q:'', chosen:null, qty:'', qtyLabel: pm.ordered ? 'Заказать' : 'Подобрано, факт' };
       render(); setTimeout(() => { const s = document.getElementById('pickSearch'); if (s) s.focus(); }, 0); return;
     }
-    case 'choose':
+    case 'choose': {
+      const list = document.querySelector('.modal .body');
+      state.modal.scroll = list ? list.scrollTop : 0;
       state.modal.chosen = v; state.modal.qty = '';
       render(); setTimeout(() => { const q = document.getElementById('qtyInput'); if (q) q.focus(); }, 0); return;
-    case 'pickerback': state.modal.chosen = null; render(); return;
+    }
+    case 'pickerback': state.modal.chosen = null; render(); returnToPickerList(state.modal.scroll); return;
     case 'addpick': {
       const m = state.modal, qty = num(m.qty);
       if (!(qty > 0)) { toast('Укажите количество больше нуля'); return; }
+      const me = multError(prod(m.chosen), qty);
+      if (me) { toast(me); return; }
       const pm = orderPerms(o);
       o.items.push({ id: uid(), productId: m.chosen,
         ordered: pm.ordered ? qty : 0, fact: pm.ordered ? null : qty });
       touch(o);
-      m.chosen = null; m.qty = ''; m.q = '';
-      commit(); return;
+      m.chosen = null; m.qty = '';
+      // поиск очищается; прокрутка отфильтрованного списка к полному не подходит — с начала
+      if (m.q) { m.q = ''; m.scroll = 0; }
+      commit();
+      returnToPickerList(m.scroll);
+      return;
     }
 
     /* --- справочники --- */
@@ -969,33 +1301,37 @@ document.addEventListener('click', ev => {
     case 'delprod': {
       const used = db.orders.some(x => x.items.some(i => i.productId === v));
       if (used) { toast('Нельзя удалить: позиция есть в заявках'); return; }
-      if (!confirm('Удалить позицию из справочника?')) return;
-      db.catalog = db.catalog.filter(p => p.id !== v); commit(); return;
+      askConfirm('Удалить позицию из справочника?', () => {
+        db.catalog = db.catalog.filter(p => p.id !== v); commit();
+      }); return;
     }
     case 'newman': manForm(null); return;
     case 'editman': manForm(byId(db.manufacturers, v)); return;
     case 'delman': {
       const used = db.catalog.filter(p => p.manufacturerId === v).length;
       if (used) { toast('Нельзя удалить: используется в ' + used + ' позициях'); return; }
-      if (!confirm('Удалить производителя?')) return;
-      db.manufacturers = db.manufacturers.filter(m => m.id !== v); commit(); return;
+      askConfirm('Удалить производителя?', () => {
+        db.manufacturers = db.manufacturers.filter(m => m.id !== v); commit();
+      }); return;
     }
     case 'newsimple': simpleForm(v, null); return;
     case 'editsimple': { const [b, id] = v.split(':'); simpleForm(b, byId(db[b], id)); return; }
     case 'delsimple': {
       const [b, id] = v.split(':');
-      const idKey = b === 'units' ? 'unitId' : 'typeId';
-      const used = db.catalog.filter(p => p[idKey] === id).length;
+      const used = db.catalog.filter(p => p.unitId === id).length;
       if (used) { toast('Нельзя удалить: используется в ' + used + ' позициях'); return; }
       db[b] = db[b].filter(x => x.id !== id); commit(); return;
     }
     case 'newuser': userForm(null); return;
     case 'edituser': userForm(byId(db.users, v)); return;
     case 'deluser': {
-      if (db.orders.some(x => x.customerId === v)) { toast('Нельзя удалить: по пользователю есть заявки'); return; }
+      if (!isRole('admin')) { toast('Удаление пользователей доступно только администратору'); return; }
+      const linked = db.orders.filter(x => x.customerId === v);
+      if (linked.length) { state.modal = { kind: 'userlinked', orders: linked.map(x => x.number) }; render(); return; }
       if (v === state.userId) { toast('Нельзя удалить самого себя'); return; }
-      if (!confirm('Удалить пользователя?')) return;
-      db.users = db.users.filter(u => u.id !== v); commit(); return;
+      askConfirm('Удалить пользователя?', () => {
+        db.users = db.users.filter(u => u.id !== v); commit();
+      }); return;
     }
     case 'saveform': {
       const m = state.modal;
@@ -1005,13 +1341,24 @@ document.addEventListener('click', ev => {
     }
 
     /* --- выгрузка --- */
-    case 'showexport': state.exportPreview = exportCsv(state.exportDate) || 'Нет данных'; render(); return;
+    case 'showexport':
+      state.exportPreview = exportCsv(state.exportDate, 'approved', 'fact') || 'Нет данных'; render(); return;
     case 'doexport': {
       const d = state.exportDate;
       const ready = db.orders.filter(x => x.date === d && x.status === 'approved');
       if (!ready.length) { toast('На эту дату нет проверенных заявок'); return; }
-      downloadText(exportCsv(d), 'DeliOrd_UT_' + d + '.csv', 'text/csv', true);
+      downloadText(exportCsv(d, 'approved', 'fact'), 'Deliord_Otgruzka_' + fileStamp() + '.csv', 'text/csv', true);
       ready.forEach(x => { x.status = 'exported'; touch(x); });
+      commit(); return;
+    }
+    case 'showpick':
+      state.pickPreview = exportCsv(state.exportDate, 'submitted', 'ordered', true) || 'Нет данных'; render(); return;
+    case 'dopick': {
+      const d = state.exportDate;
+      const list = db.orders.filter(x => x.date === d && x.status === 'submitted');
+      if (!list.length) { toast('На эту дату нет отправленных заявок'); return; }
+      downloadText(exportCsv(d, 'submitted', 'ordered', true), 'Deliord_Zakaz_' + fileStamp() + '.csv', 'text/csv', true);
+      list.forEach(x => { x.status = 'confirmed'; touch(x); });
       commit(); return;
     }
 
@@ -1037,14 +1384,57 @@ document.addEventListener('click', ev => {
       if (!byId(db.users, state.userId).id) state.userId = null;
       toast('База восстановлена'); commit(); return;
     }
+    case 'importcatalog': document.getElementById('importCatalogInput').click(); return;
+    case 'applyimport': {
+      if (v === 'overwrite') {
+        const plan = applyCatalogOverwrite(state.modal.items);
+        state.modal = null;
+        toast('Справочник заменён: загружено ' + plan.ok.length + ', удалено ' + plan.remove.length +
+          (plan.archive.length ? ', скрыто (есть в заявках) ' + plan.archive.length : ''));
+        commit(); return;
+      }
+      const items = state.modal.items.filter(x => x.status === 'new');
+      const manIds = {};
+      items.forEach(x => {
+        const newName = x.data.newManufacturerName;
+        if (!newName) return;
+        const key = newName.toLowerCase();
+        if (!manIds[key]) {
+          const existing = db.manufacturers.find(m => m.name.toLowerCase() === key);
+          const man = existing || { id: uid(), name: newName, inn: '', region: '', note: '' };
+          if (!existing) db.manufacturers.push(man);
+          manIds[key] = man.id;
+        }
+        x.data.manufacturerId = manIds[key];
+        delete x.data.newManufacturerName;
+      });
+      items.forEach(x => db.catalog.push(Object.assign({ id: uid() }, x.data)));
+      unarchiveUsedMans();
+      state.modal = null;
+      toast('Добавлено позиций: ' + items.length);
+      commit(); return;
+    }
+    case 'importusers': document.getElementById('importUsersInput').click(); return;
+    case 'applyimportusers': {
+      const items = state.modal.items.filter(x => v === 'add' ? x.status === 'new' : x.status !== 'error');
+      items.forEach(x => {
+        if (x.status === 'update') Object.assign(byId(db.users, x.existingId), x.data);
+        else db.users.push(Object.assign({ id: uid() }, x.data));
+      });
+      state.modal = null;
+      toast('Импортировано заказчиков: ' + items.length);
+      commit(); return;
+    }
     case 'clearexported': {
       const before = db.orders.length;
       db.orders = db.orders.filter(x => x.status !== 'exported');
       toast('Убрано заявок: ' + (before - db.orders.length)); commit(); return;
     }
     case 'reset':
-      if (!confirm('Все заявки и правки справочников будут потеряны. Продолжить?')) return;
-      db = seed(); state.openOrder = null; toast('База сброшена'); commit(); return;
+      askConfirm('Все заявки и правки справочников будут потеряны. Продолжить?', () => {
+        db = seed(); state.openOrder = null; toast('База сброшена'); commit();
+      }); return;
+    case 'confirmyes': { const fn = state.modal && state.modal.run; state.modal = null; if (fn) fn(); return; }
   }
 });
 
@@ -1068,14 +1458,22 @@ document.addEventListener('change', ev => {
   if (act === 'qty') {
     const it = o.items.find(i => i.id === el.dataset.v);
     const field = el.dataset.field;
-    it[field] = el.value === '' ? (field === 'fact' ? null : 0) : Number(el.value);
+    const v = el.value === '' ? (field === 'fact' ? null : 0) : Number(el.value);
+    if (field === 'fact' && v < 0 && isRole('warehouse')) { toast('Факт не может быть отрицательным'); render(); return; }
+    const me = multError(prod(it.productId), v);
+    if (me) { toast(me); render(); return; }
+    it[field] = v;
     touch(o); commit();
   }
   if (act === 'shipdate') { o.date = el.value; touch(o); commit(); }
   if (act === 'dateinput') { state.date = el.value; render(); }
-  if (act === 'expdate') { state.exportDate = el.value; state.exportPreview = ''; render(); }
+  if (act === 'expdate') { state.exportDate = el.value; state.exportPreview = ''; state.pickPreview = ''; render(); }
   if (act === 'mf') { state.mf = el.value; render(); }
   if (act === 'pickmf') { state.modal.mf = el.value; render(); }
+  if (act === 'setstatus') {
+    if (!isRole('admin')) { toast('Смена статуса доступна только администратору'); return; }
+    o.status = el.value; touch(o); commit();
+  }
 });
 
 document.addEventListener('keydown', ev => {
@@ -1105,7 +1503,50 @@ document.addEventListener('change', ev => {
   reader.readAsText(file);
 });
 
+document.addEventListener('change', ev => {
+  if (ev.target.id !== 'importCatalogInput') return;
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const items = parseCatalogCsv(reader.result);
+      if (!items.length) { toast('Не найдены колонки «Номенклатура» и «Код для поиска», или файл пуст'); return; }
+      state.modal = { kind: 'importcatalog', items, name: file.name };
+      render();
+    } catch (e) { toast('Файл повреждён и не читается'); }
+  };
+  reader.readAsText(file);
+});
+
+document.addEventListener('change', ev => {
+  if (ev.target.id !== 'importUsersInput') return;
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const items = parseUsersCsv(reader.result);
+      if (!items.length) { toast('Не найдена колонка «Партнер», или файл пуст'); return; }
+      state.modal = { kind: 'importusers', items, name: file.name };
+      render();
+    } catch (e) { toast('Файл повреждён и не читается'); }
+  };
+  reader.readAsText(file);
+});
+
 /* частичная перерисовка, чтобы не терять курсор в полях поиска */
+
+function returnToPickerList(scroll) {
+  const list = document.querySelector('.modal .body');
+  if (list) list.scrollTop = scroll || 0;
+  setTimeout(() => {
+    const s = document.getElementById('pickSearch');
+    if (s) { s.focus({ preventScroll: true }); s.select(); }
+  }, 0);
+}
 
 function repaintPicker() {
   const modal = document.querySelector('.modal');

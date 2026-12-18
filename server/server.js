@@ -13,6 +13,7 @@ import jwt from 'jsonwebtoken';
 import Database from 'better-sqlite3';
 
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
 const SECRET = process.env.JWT_SECRET || 'change-me-in-production';
 const DB_FILE = process.env.DB_FILE || 'deliord.db';
 
@@ -470,4 +471,4 @@ app.use((err, _req, res, _next) => {
   res.status(code).json({ error: err.message || 'Внутренняя ошибка' });
 });
 
-app.listen(PORT, () => console.log(`DeliOrd API: http://localhost:${PORT}`));
+app.listen(PORT, HOST, () => console.log(`DeliOrd API: http://${HOST}:${PORT}`));
